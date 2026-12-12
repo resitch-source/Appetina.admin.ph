@@ -770,6 +770,10 @@ body.sb-collapsed .nv-group{margin-bottom:0.5rem;padding-bottom:0.5rem;border-bo
       <button class="filter-chip-bl active" id="bkViewGrid" onclick="setBkView('grid')">📋 Grid</button>
       <button class="filter-chip-bl" id="bkViewCal" onclick="setBkView('calendar')">📅 Calendar</button>
     </div>
+    <div id="dupBanner" style="display:none;align-items:center;gap:0.7rem;flex-wrap:wrap;background:rgba(255,167,38,0.12);border:1px solid rgba(255,167,38,0.5);color:#ffb74d;border-radius:10px;padding:0.6rem 0.9rem;margin-bottom:0.9rem;font-size:0.82rem;">
+      <span id="dupBannerText" style="flex:1;min-width:200px;"></span>
+      <button class="refresh-btn" onclick="reviewDuplicates()" style="background:#ffa726;color:#1a1209;border-color:#ffa726;">🧹 Review &amp; remove duplicates</button>
+    </div>
     <div class="stats-row" id="statsRow">
       <div class="stat-card"><div class="stat-label">Total Bookings</div><div class="stat-value" id="sTot">—</div></div>
       <div class="stat-card"><div class="stat-label">New</div><div class="stat-value" id="sNew" style="color:#4fa3ff">—</div></div>
@@ -2833,6 +2837,7 @@ async function loadBookings() {
   // Data loaded -- update UI separately so any UI error doesn't show "could not load"
   try { updateStats(); } catch(e) { console.warn('updateStats error:', e); }
   try { applyFilters(); } catch(e) { console.warn('applyFilters error:', e); }
+  try { checkDuplicateBanner(); } catch(e) { console.warn('dup banner error:', e); }
   showToast('OK Loaded ' + allBookings.length + ' bookings', 'gold');
   setSync('ok', allBookings.length + ' bookings in sync');
 }
@@ -7049,8 +7054,12 @@ async function loadBlockedDates() {
     if (j && j.success) {
       _blocked = {};
       (j.dates || []).forEach(d => { _blocked[d.date] = d.reason || ''; });
+    } else {
+      blkSetMsg('Could not load blocked dates: ' + ((j && j.error) || 'unknown error') + ' — make sure the latest backend script is deployed.', '#ff6b6b');
     }
-  } catch(e) { /* keep what we have; calendar still works */ }
+  } catch(e) {
+    blkSetMsg('Could not load blocked dates: ' + (e.meaning || e.message) + ' — make sure the latest backend script is deployed.', '#ff6b6b');
+  }
   renderCalendar();
   renderBlockedList();
 }
@@ -7071,6 +7080,101 @@ function calRangeKeys(from, to) {
     t += 86400000;
   }
   return out;
+}
+
+function calOpenDayAction(key) {
+  calPickDate(key);   // also fills the From date in the panel (handy for ranges)
+  const isB = Object.prototype.hasOwnProperty.call(_blocked, key);
+  const why = _blocked[key] || '';
+  const bks = allBookings.filter(b => b['Status'] !== 'Cancelled' && normalizeDate(b['Event Date']) === key);
+  const p = key.split('-').map(Number);
+  const label = new Date(p[0], p[1]-1, p[2]).toLocaleDateString('en-PH', { weekday:'long', year:'numeric', month:'long', day:'numeric' });
+  const old = document.getElementById('dayActionOverlay'); if (old) old.remove();
+  const ov = document.createElement('div');
+  ov.id = 'dayActionOverlay';
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:99998;display:flex;align-items:center;justify-content:center;padding:1rem;';
+  ov.onclick = e => { if (e.target === ov) ov.remove(); };
+  const box = document.createElement('div');
+  box.style.cssText = 'background:var(--surface);border:1px solid var(--border2);border-radius:14px;max-width:380px;width:100%;padding:1.2rem 1.3rem;color:var(--text);box-shadow:0 20px 60px rgba(0,0,0,0.5);';
+  box.innerHTML =
+      '<div id="dayActTitle" style="font-family:\'Playfair Display\',serif;font-size:1.15rem;color:var(--gold);margin-bottom:0.3rem;"></div>'
+    + '<div id="dayActStatus" style="font-size:0.8rem;margin-bottom:0.6rem;"></div>'
+    + '<div id="dayActBookings" style="font-size:0.74rem;color:var(--muted);margin-bottom:0.7rem;"></div>'
+    + (isB ? '<div id="dayActWhy" style="font-size:0.78rem;color:var(--muted);margin-bottom:0.8rem;"></div>'
+           : '<label class="entry-label">Reason (private, admin only)</label><input class="entry-input" id="dayActReason" maxlength="80" placeholder="e.g. Day off, private event" style="width:100%;margin-bottom:0.8rem;"/>')
+    + '<div style="display:flex;gap:0.5rem;">'
+    + (isB ? '<button class="refresh-btn" style="flex:1;background:#2e7d32;color:#fff;border-color:#2e7d32;" onclick="dayActionDo(\'' + key + '\',false)">✓ Unblock this day</button>'
+           : '<button class="refresh-btn" style="flex:1;background:#c62828;color:#fff;border-color:#c62828;" onclick="dayActionDo(\'' + key + '\',true)">🚫 Block this day</button>')
+    + '<button class="refresh-btn" onclick="document.getElementById(\'dayActionOverlay\').remove()">Cancel</button></div>';
+  ov.appendChild(box);
+  document.body.appendChild(ov);
+  box.querySelector('#dayActTitle').textContent = label;
+  const st = box.querySelector('#dayActStatus');
+  st.textContent = isB ? '🚫 Blocked — clients see "Fully Booked" and cannot book this day.' : '✓ Open — clients can book this day.';
+  st.style.color = isB ? '#ff8a80' : '#66bb6a';
+  box.querySelector('#dayActBookings').textContent = bks.length
+    ? bks.length + ' booking' + (bks.length === 1 ? '' : 's') + ' already on this day — they are not affected, only NEW bookings are stopped.' : '';
+  const w = box.querySelector('#dayActWhy'); if (w) w.textContent = why ? 'Reason: ' + why : '';
+  const r = box.querySelector('#dayActReason'); if (r) setTimeout(() => r.focus(), 50);
+}
+async function dayActionDo(key, doBlock) {
+  const r = document.getElementById('dayActReason');
+  const reason = r ? r.value.trim() : '';
+  const ov = document.getElementById('dayActionOverlay'); if (ov) ov.remove();
+  await applyBlockChange([key], doBlock, reason);
+}
+
+// -- DUPLICATE BOOKINGS ------------------------------------------
+// Same rule the server uses: same Booking Ref, or the same live booking
+// (contact/email + date + venue + package + pax + total).
+function dupExtraCount(rows) {
+  const parent = rows.map((_, i) => i);
+  const find = x => { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
+  const union = (a, b) => { a = find(a); b = find(b); if (a !== b) parent[Math.max(a,b)] = Math.min(a,b); };
+  const norm = v => String(v == null ? '' : v).replace(/^'/, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const byRef = {}, byKey = {};
+  rows.forEach((b, i) => {
+    const ref = norm(b['Booking Ref']);
+    if (ref) { if (byRef[ref] !== undefined) union(byRef[ref], i); else byRef[ref] = i; }
+    if (b['Status'] !== 'Cancelled') {
+      const who = String(b['Contact'] == null ? '' : b['Contact']).replace(/\D/g, '') || norm(b['Email']);
+      const day = normalizeDate(b['Event Date']);
+      if (who && day) {
+        const k = [who, day, norm(b['Venue']), norm(b['Package']), Number(b['No. of Pax']) || 0, Number(b['Total (₱)']) || 0].join('|');
+        if (byKey[k] !== undefined) union(byKey[k], i); else byKey[k] = i;
+      }
+    }
+  });
+  const roots = new Set(); rows.forEach((_, i) => roots.add(find(i)));
+  return rows.length - roots.size;
+}
+function checkDuplicateBanner() {
+  const el = document.getElementById('dupBanner'); if (!el) return;
+  if (!roleAtLeast('manager')) { el.style.display = 'none'; return; }
+  const n = dupExtraCount(allBookings);
+  if (!n) { el.style.display = 'none'; return; }
+  document.getElementById('dupBannerText').textContent =
+    '⚠️ ' + n + ' duplicate booking entr' + (n === 1 ? 'y' : 'ies') + ' found — the same booking was saved more than once.';
+  el.style.display = 'flex';
+}
+async function reviewDuplicates() {
+  const mk = apply => SCRIPT_URL + '?' + new URLSearchParams({ action:'bookingsDedupe', apply: apply ? '1' : '0', token:sessionToken, ts:Date.now() }).toString();
+  try {
+    showToast('Scanning for duplicates…', 'gold');
+    const pv = await apFetch(mk(false));
+    if (!pv.success) throw new Error(pv.error || 'Scan failed');
+    if (!pv.removed) { showToast('✓ No duplicates found', 'gold'); checkDuplicateBanner(); return; }
+    const lines = pv.groups.slice(0, 10).map(g => '• ' + g.ref + ' — ' + g.client + ' (' + g.date + '): keep row ' + g.keepRow + ', remove ' + g.removeRows.length);
+    const more = pv.groups.length > 10 ? '\n…and ' + (pv.groups.length - 10) + ' more' : '';
+    if (!confirm('Found ' + pv.removed + ' duplicate row(s) in ' + pv.groups.length + ' booking(s):\n\n' + lines.join('\n') + more
+      + '\n\nThe most advanced copy of each is kept. Removed copies are moved to a "Bookings_Duplicates" sheet, so nothing is lost.\n\nRemove them now?')) return;
+    const ap = await apFetch(mk(true));
+    if (!ap.success || !ap.applied) throw new Error(ap.error || 'Cleanup failed');
+    showToast('✓ Removed ' + ap.removed + ' duplicate entr' + (ap.removed === 1 ? 'y' : 'ies'), 'gold');
+    await loadBookings();
+  } catch(e) {
+    showToast('Error: ' + (e.meaning || e.message), 'red');
+  }
 }
 
 function calPickDate(key) {
@@ -7199,7 +7303,7 @@ function renderCalendar() {
     const isBlocked = Object.prototype.hasOwnProperty.call(_blocked, key);
     cell.className = 'cal-cell' + (isToday ? ' today' : '') + (eventMap[key] ? ' has-event' : '')
       + (isBlocked ? ' blocked' : '') + (canBlock ? ' pickable' : '') + (key === _blkPicked ? ' picked' : '');
-    if (canBlock) cell.onclick = () => calPickDate(key);
+    if (canBlock) cell.onclick = () => calOpenDayAction(key);
     let html = `<div class="cal-date">${d}</div>`;
     if (isBlocked) {
       const why = String(_blocked[key] || '').replace(/[<>&"]/g, '');
