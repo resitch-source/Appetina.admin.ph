@@ -844,7 +844,9 @@ body.sb-collapsed .nv-group{margin-bottom:0.5rem;padding-bottom:0.5rem;border-bo
         <div style="flex:1;min-width:150px;"><label class="entry-label">Reason (private, admin only)</label><input class="entry-input" id="blkReason" maxlength="80" placeholder="e.g. Day off, private event"/></div>
         <button class="refresh-btn" id="blkBtnBlock" onclick="blockSelectedDates(true)" style="background:#c62828;color:#fff;border-color:#c62828;">🚫 Block</button>
         <button class="refresh-btn" id="blkBtnUnblock" onclick="blockSelectedDates(false)">✓ Unblock</button>
+        <button class="refresh-btn" onclick="checkBackendBuild()" title="Check that the Google Apps Script backend is the latest version">🔍 Re-check backend</button>
       </div>
+      <div id="blkBackend" style="font-size:0.72rem;margin-top:0.55rem;line-height:1.5;color:var(--muted);"></div>
       <div id="blkMsg" style="font-size:0.72rem;margin-top:0.45rem;color:var(--muted);">Tip: tap a day on the calendar to fill the date, or pick a From–To range to block several days.</div>
       <div id="blkList" style="display:flex;flex-wrap:wrap;gap:0.4rem;margin-top:0.6rem;"></div>
     </div>
@@ -7047,7 +7049,37 @@ function calNext()  { calMonth++; if(calMonth > 11){ calMonth=0; calYear++; } re
 let _blocked = {};      // { 'YYYY-MM-DD': 'private reason' }
 let _blkPicked = '';
 
+const EXPECTED_BACKEND_BUILD = '2026-12-13-blocked-dates-dedupe';
+async function checkBackendBuild() {
+  const el = document.getElementById('blkBackend');
+  if (!el) return false;
+  const m = String(SCRIPT_URL).match(/\/s\/([^\/]+)\//);
+  const tail = m ? '…' + m[1].slice(-10) : String(SCRIPT_URL);
+  const set = (txt, color) => { el.style.color = color; el.textContent = txt; };
+  set('Backend: checking…', 'var(--muted)');
+  try {
+    const j = await apFetch(SCRIPT_URL + '?action=ping&ts=' + Date.now());
+    if (j && j.build === EXPECTED_BACKEND_BUILD) {
+      set('Backend: ✓ up to date (build ' + j.build + ', deployment ' + tail + ')', '#66bb6a');
+      return true;
+    }
+    if (j && j.build) {
+      set('Backend: build "' + j.build + '" is running, but this page expects "' + EXPECTED_BACKEND_BUILD + '". Deploy the latest script as a NEW version of deployment ' + tail + '.', '#ffb74d');
+      return false;
+    }
+    set('Backend: ✗ OLD script. This admin page is calling deployment ' + tail + ', and it has no build marker, so the new code is NOT live on that URL. '
+      + 'Fix: (1) In Apps Script, make sure the whole project has ONE copy of the new code (replace the old file, do not add a second file that also has doGet). '
+      + '(2) Deploy → Manage deployments → find the deployment whose Web app URL contains "' + tail + '" → pencil (Edit) → Version: New version → Deploy. '
+      + 'If no deployment ends with these characters, you created a NEW deployment with a different URL: copy that URL into SCRIPT_URL in appetina-admin.html (and the booking page). Then tap "Re-check".', '#ff6b6b');
+    return false;
+  } catch(e) {
+    set('Backend: could not reach ' + tail + ' — ' + (e.meaning || e.message), '#ff6b6b');
+    return false;
+  }
+}
+
 async function loadBlockedDates() {
+  checkBackendBuild();
   try {
     const p = new URLSearchParams({ action:'blockedDatesList', token:sessionToken, ts:Date.now() });
     const j = await apFetch(SCRIPT_URL + '?' + p.toString());
@@ -7055,10 +7087,10 @@ async function loadBlockedDates() {
       _blocked = {};
       (j.dates || []).forEach(d => { _blocked[d.date] = d.reason || ''; });
     } else {
-      blkSetMsg('Could not load blocked dates: ' + ((j && j.error) || 'unknown error') + ' — make sure the latest backend script is deployed.', '#ff6b6b');
+      blkSetMsg('Could not load blocked dates: ' + backendHint((j && j.error) || 'unknown error'), '#ff6b6b');
     }
   } catch(e) {
-    blkSetMsg('Could not load blocked dates: ' + (e.meaning || e.message) + ' — make sure the latest backend script is deployed.', '#ff6b6b');
+    blkSetMsg('Could not load blocked dates: ' + backendHint(e.meaning || e.message), '#ff6b6b');
   }
   renderCalendar();
   renderBlockedList();
@@ -7173,7 +7205,7 @@ async function reviewDuplicates() {
     showToast('✓ Removed ' + ap.removed + ' duplicate entr' + (ap.removed === 1 ? 'y' : 'ies'), 'gold');
     await loadBookings();
   } catch(e) {
-    showToast('Error: ' + (e.meaning || e.message), 'red');
+    showToast('Error: ' + backendHint(e.meaning || e.message), 'red');
   }
 }
 
@@ -7186,6 +7218,15 @@ function calPickDate(key) {
   const isB = Object.prototype.hasOwnProperty.call(_blocked, key);
   blkSetMsg(key + (isB ? ' is BLOCKED — press Unblock to reopen it.' : ' is open — press Block to close it to bookings.'), isB ? '#ff8a80' : 'var(--muted)');
   renderCalendar();
+}
+
+function backendHint(msg) {
+  msg = String(msg || '');
+  if (/unknown action/i.test(msg)) {
+    return 'The backend this admin page calls is still running OLD code (it does not know this feature). '
+      + 'See the "Backend" check line above to see which deployment this page is calling and whether it is current.';
+  }
+  return msg;
 }
 
 function blkSetMsg(text, color) {
@@ -7223,8 +7264,8 @@ async function applyBlockChange(dates, doBlock, reason) {
     blkSetMsg((doBlock ? '✓ Blocked ' : '✓ Unblocked ') + n + ' date' + (n===1?'':'s') + '.', '#66bb6a');
     showToast(doBlock ? '🚫 Date(s) blocked — clients will see "Fully Booked"' : '✓ Date(s) reopened', 'gold');
   } catch(e) {
-    blkSetMsg(e.meaning || e.message, '#ff6b6b');
-    showToast('Error: ' + (e.meaning || e.message), 'red');
+    blkSetMsg(backendHint(e.meaning || e.message), '#ff6b6b');
+    showToast('Error: ' + backendHint(e.meaning || e.message), 'red');
   } finally {
     btns.forEach(b => { if (b) b.disabled = false; });
   }
