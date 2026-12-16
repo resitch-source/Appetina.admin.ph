@@ -769,6 +769,7 @@ body.sb-collapsed .nv-group{margin-bottom:0.5rem;padding-bottom:0.5rem;border-bo
     <div style="display:flex;gap:0.5rem;margin-bottom:0.9rem;">
       <button class="filter-chip-bl active" id="bkViewGrid" onclick="setBkView('grid')">📋 Grid</button>
       <button class="filter-chip-bl" id="bkViewCal" onclick="setBkView('calendar')">📅 Calendar</button>
+      <button class="filter-chip-bl" id="nbOpenBtn" onclick="nbOpen()" style="display:none;margin-left:auto;background:var(--gold);color:#1a1209;border-color:var(--gold);font-weight:600;">➕ New booking</button>
     </div>
     <div id="dupBanner" style="display:none;align-items:center;gap:0.7rem;flex-wrap:wrap;background:rgba(255,167,38,0.12);border:1px solid rgba(255,167,38,0.5);color:#ffb74d;border-radius:10px;padding:0.6rem 0.9rem;margin-bottom:0.9rem;font-size:0.82rem;">
       <span id="dupBannerText" style="flex:1;min-width:200px;"></span>
@@ -2840,6 +2841,7 @@ async function loadBookings() {
   try { updateStats(); } catch(e) { console.warn('updateStats error:', e); }
   try { applyFilters(); } catch(e) { console.warn('applyFilters error:', e); }
   try { checkDuplicateBanner(); } catch(e) { console.warn('dup banner error:', e); }
+  try { nbShowBtn(); } catch(e) {}
   showToast('OK Loaded ' + allBookings.length + ' bookings', 'gold');
   setSync('ok', allBookings.length + ' bookings in sync');
 }
@@ -7049,7 +7051,7 @@ function calNext()  { calMonth++; if(calMonth > 11){ calMonth=0; calYear++; } re
 let _blocked = {};      // { 'YYYY-MM-DD': 'private reason' }
 let _blkPicked = '';
 
-const EXPECTED_BACKEND_BUILD = '2026-12-13-blocked-dates-dedupe';
+const EXPECTED_BACKEND_BUILD = '2026-12-14-admin-entry';
 async function checkBackendBuild() {
   const el = document.getElementById('blkBackend');
   if (!el) return false;
@@ -7219,6 +7221,399 @@ function calPickDate(key) {
   blkSetMsg(key + (isB ? ' is BLOCKED — press Unblock to reopen it.' : ' is open — press Block to close it to bookings.'), isB ? '#ff8a80' : 'var(--muted)');
   renderCalendar();
 }
+
+/* NB-PARSER-START */
+// ── New booking from pasted text: pure parsing helpers (no DOM) ───────────
+const NB_EVENT_TYPES = ['Wedding Reception','Debut / 18th Birthday','Birthday Celebration','Baptismal','Corporate Event','Graduation Party','Anniversary','Christmas Party','Family Reunion','Other'];
+const NB_DRINKS = { soft:'Softdrinks (Assorted)', water:'Mineral Water', both:'Both Softdrinks & Mineral Water' };
+const NB_CATS = ['beef','fish','chicken','veggie','pasta'];
+const NB_CAT_LABEL = { beef:'Beef', fish:'Fish', chicken:'Chicken', veggie:'Veggie', pasta:'Pasta', dessert:'Dessert' };
+const NB_MONTHS = { jan:1,january:1,feb:2,february:2,mar:3,march:3,apr:4,april:4,may:5,jun:6,june:6,jul:7,july:7,aug:8,august:8,sep:9,sept:9,september:9,oct:10,october:10,nov:11,november:11,dec:12,december:12 };
+const NB_LABELS = [
+  ['date',     /^(date( of (the )?event)?|event date)$/],
+  ['time',     /^(time( of (the )?event)?|event time)$/],
+  ['client',   /^(client( name)?|name of client|customer( name)?|name)$/],
+  ['contact',  /^(contact( (no|number|num|#))?\.?|phone( (no|number))?|mobile( (no|number))?|cp( no)?)$/],
+  ['venue',    /^(venue|location|place|address)$/],
+  ['pax',      /^(no\.? ?(of )?pax|(no|number) of (pax|guests)|pax|guests?|head ?count)$/],
+  ['motif',    /^(colou?r motif|motif|theme|colou?rs?)$/],
+  ['occasion', /^(occ?assion|occasion|event type|event)$/],
+  ['email',    /^e-?mail( address)?$/],
+  ['notes',    /^(notes?|remarks?|special (notes?|requests?|instructions?))$/],
+  ['package',  /^package$/],
+  ['total',    /^(total|total (price|amount)|price|amount)$/],
+  ['down',     /^(down ?payment|dp|deposit)$/]
+];
+function nbNorm(s) { return String(s || '').toLowerCase().replace(/\*/g, '').replace(/[^a-z0-9.# ]+/g, ' ').replace(/\s+/g, ' ').trim(); }
+function nbLabelKey(label) { const n = nbNorm(label); for (const [k, re] of NB_LABELS) if (re.test(n)) return k; return ''; }
+
+function nbParseDate(v) {
+  v = String(v || '').trim(); let y, m, d, x;
+  if ((x = v.match(/(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/))) { y = +x[1]; m = +x[2]; d = +x[3]; }
+  else if ((x = v.match(/([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?\s*,?\s*(\d{4})/)) && NB_MONTHS[x[1].toLowerCase()]) { m = NB_MONTHS[x[1].toLowerCase()]; d = +x[2]; y = +x[3]; }
+  else if ((x = v.match(/(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3,9})\.?\s*,?\s*(\d{4})/)) && NB_MONTHS[x[2].toLowerCase()]) { d = +x[1]; m = NB_MONTHS[x[2].toLowerCase()]; y = +x[3]; }
+  else if ((x = v.match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/))) { let a = +x[1], b = +x[2]; y = +x[3]; if (y < 100) y += 2000; if (a > 12 && b <= 12) { d = a; m = b; } else { m = a; d = b; } }
+  else return '';
+  const t = new Date(Date.UTC(y, m - 1, d));
+  if (t.getUTCFullYear() !== y || t.getUTCMonth() !== m - 1 || t.getUTCDate() !== d) return '';
+  return y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+}
+
+function nbParseTime(v) {
+  v = String(v || '').trim().toLowerCase(); let x;
+  if (/\bnoon\b/.test(v)) return '12:00';
+  if ((x = v.match(/(\d{1,2})(?:\s*[:.]\s*(\d{2}))?\s*([ap])\.?\s*m\b\.?/))) {
+    let h = +x[1], mi = +(x[2] || 0); if (h < 1 || h > 12 || mi > 59) return '';
+    if (x[3] === 'p' && h < 12) h += 12; if (x[3] === 'a' && h === 12) h = 0;
+    return String(h).padStart(2, '0') + ':' + String(mi).padStart(2, '0');
+  }
+  if ((x = v.match(/\b([01]?\d|2[0-3])\s*:\s*([0-5]\d)\b/))) return String(+x[1]).padStart(2, '0') + ':' + x[2];
+  return '';
+}
+
+function nbEventType(occasion) {
+  const o = String(occasion || '').toLowerCase();
+  if (/wedding|reception/.test(o)) return 'Wedding Reception';
+  if (/debut|18th/.test(o)) return 'Debut / 18th Birthday';
+  if (/birthday|bday|b-day/.test(o)) return 'Birthday Celebration';
+  if (/baptis|christening|binyag/.test(o)) return 'Baptismal';
+  if (/corporate|company|office|meeting|seminar|training|team/.test(o)) return 'Corporate Event';
+  if (/gradua|moving up|recognition|commencement/.test(o)) return 'Graduation Party';
+  if (/anniversary/.test(o)) return 'Anniversary';
+  if (/christmas|xmas|noche buena|holiday party/.test(o)) return 'Christmas Party';
+  if (/reunion/.test(o)) return 'Family Reunion';
+  return 'Other';
+}
+
+const NB_STOP = { with:1, and:1, in:1, the:1, of:1, a:1, w:1, n:1 };
+function nbTokens(s) { return nbNorm(String(s || '').replace(/&/g, ' and ').replace(/⭐.*$/, '').replace(/best seller/gi, '')).split(' ').filter(t => t && !NB_STOP[t]); }
+function nbLev(a, b) {
+  const m = a.length, n = b.length; if (!m) return n; if (!n) return m;
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) { const cur = [i]; for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = cur; }
+  return prev[n];
+}
+function nbTokEq(a, b) { if (a === b) return true; const L = Math.min(a.length, b.length); return L >= 3 && nbLev(a, b) <= (L >= 7 ? 2 : 1); }
+function nbScore(a, b) {
+  const A = nbTokens(a), B = nbTokens(b); if (!A.length || !B.length) return 0;
+  if (A.join(' ') === B.join(' ')) return 1;
+  const used = new Array(B.length).fill(false); let inter = 0;
+  A.forEach(t => { const k = B.findIndex((u, i) => !used[i] && nbTokEq(t, u)); if (k >= 0) { used[k] = true; inter++; } });
+  const union = A.length + B.length - inter;
+  return Math.max(inter / union, 0.9 * inter / Math.min(A.length, B.length));
+}
+function nbCleanDish(n) { return String(n || '').replace(/\s*⭐.*$/, '').replace(/\s*best seller\s*$/i, '').trim(); }
+function nbMatchDish(text, menus) {
+  let best = { cat: '', name: '', score: 0, alt: '' }; const all = [];
+  [].concat(NB_CATS, ['dessert']).forEach(cat => {
+    ((menus && menus[cat]) || []).forEach(it => {
+      const nm = typeof it === 'string' ? it : (it && it.name) || '';
+      const sc = nbScore(text, nm); all.push({ cat, name: nbCleanDish(nm), score: sc });
+      if (sc > best.score) best = { cat, name: nbCleanDish(nm), score: sc, alt: '' };
+    });
+  });
+  if (best.score < 0.67) return null;
+  const other = all.find(x => x.name !== best.name && x.score >= best.score - 0.02);
+  if (other) best.alt = other.name;
+  return best;
+}
+function nbGuessCat(text) {
+  const t = String(text || '').toLowerCase();
+  if (/lasagna|spaghetti|carbonara|noodle|pancit|palabok|sotanghon|macaroni|pasta|bam-?i/.test(t)) return 'pasta';
+  if (/chicken|manok/.test(t)) return 'chicken';
+  if (/fish|fillet|tilapia|bangus|lapu/.test(t)) return 'fish';
+  if (/beef|steak|caldereta|kare|mechado|salpicao|rendang|brisket|lengua|picadillo/.test(t)) return 'beef';
+  if (/veg|chopsuey|kangkong|pinakbet|beans|squash|four season|lumpia/.test(t)) return 'veggie';
+  if (/flan|cake|dessert|ice cream|gelatin|leche/.test(t)) return 'dessert';
+  return '';
+}
+
+function nbPickPackage(pax, cfg) {
+  pax = Number(pax) || 0; cfg = cfg || {};
+  const pk = (cfg.packages || []).find(p => p.pax > 0 && p.price > 0 && p.pax === pax);
+  if (pk) return { kind: 'fixed', price: pk.price, label: '₱' + (pk.price / 1000) + 'K Package for ' + pax + ' Pax', pax };
+  const cr = cfg.customRates || { below: 433, above: 400, threshold: 40 };
+  const rate = pax >= cr.threshold ? cr.above : cr.below;
+  return { kind: 'custom', price: pax >= 10 ? pax * rate : 0, label: 'Custom Package for ' + pax + ' Pax', pax, rate };
+}
+
+// Reads the pasted text. Returns { fields, menu:{beef..}, extras:[], drinks, inclusions:[], unmatched:[], warnings:[] }
+function nbParse(text, menus) {
+  const out = { fields: {}, menu: {}, extras: [], drinks: '', inclusions: [], unmatched: [], dessert: [], warnings: [] };
+  const lines = String(text || '').replace(/\r/g, '').split('\n');
+  let inMenu = false; const items = []; let soft = false, water = false; const otherDrinks = [];
+  for (let raw of lines) {
+    const line = raw.replace(/ /g, ' ').trim(); if (!line) continue;
+    const ci = line.indexOf(':');
+    if (ci > 0) {
+      const key = nbLabelKey(line.slice(0, ci));
+      if (key) { if (!out.fields[key]) out.fields[key] = line.slice(ci + 1).trim(); continue; }
+    }
+    if (/menus?\b/i.test(line) && (ci === line.length - 1 || /name of menus?|menus? (pls|please|list)/i.test(line))) { inMenu = true; continue; }
+    if (!inMenu) continue;
+    let s = line.replace(/^[\s\-\*•·]+/, ''), count = 1, m;
+    if ((m = s.match(/^(\d+)\s*[x×.)]?\s+(.*)$/))) { count = +m[1]; s = m[2]; }
+    let free = false;
+    if (/\b(free|complimentary|libre)\b/i.test(s)) { free = true; s = s.replace(/[\s\-–—(]*\b(free|complimentary|libre)\b[\s)]*/ig, ' ').replace(/[\s\-–—]+$/, ''); }
+    s = s.replace(/\s+/g, ' ').trim(); if (!s) continue;
+    if (/^(unli(mited)?\s+)?(steamed\s+|plain\s+)?rice$/i.test(s)) { out.inclusions.push('Steamed Rice'); continue; }
+    if (/soft ?drinks?|soda|\bcoke\b|\bsoft drink/i.test(s) || /mineral water|bottled water|^water$/i.test(s)) {
+      if (/soft ?drinks?|soda|\bcoke\b/i.test(s)) soft = true;
+      if (/mineral water|bottled water|^water$/i.test(s)) water = true;
+      continue;
+    }
+    if (/\b(juice|iced tea|coffee|tea)\b/i.test(s)) { otherDrinks.push(s); continue; }
+    const mt = nbMatchDish(s, menus);
+    if (mt) { items.push({ raw: s, free, cat: mt.cat, name: mt.name, score: mt.score }); if (mt.alt) out.warnings.push('"' + s + '" matched "' + mt.name + '" but is also close to "' + mt.alt + '". Please check.'); }
+    else { const g = nbGuessCat(s); items.push({ raw: s, free, cat: g, name: s, score: 0, unknown: true }); out.unmatched.push(s); }
+  }
+  if (soft && water) out.drinks = NB_DRINKS.both; else if (soft) out.drinks = NB_DRINKS.soft; else if (water) out.drinks = NB_DRINKS.water;
+  else if (otherDrinks.length) out.drinks = otherDrinks.join(', ');
+  if (soft || water) out.inclusions = out.inclusions.concat(['Mineral Water'].filter(() => false)); // water is always included by the package
+  NB_CATS.forEach(cat => {
+    const list = items.filter(i => i.cat === cat); if (!list.length) return;
+    const main = list.find(i => !i.free) || list[0];
+    out.menu[cat] = main.name;
+    list.filter(i => i !== main).forEach(i => out.extras.push({ cat, dish: i.name, free: i.free, price: 0 }));
+  });
+  items.filter(i => i.cat === 'dessert').forEach(i => out.dessert.push(i.name));
+  items.filter(i => !i.cat).forEach(i => { /* stays in unmatched for the staff to place */ });
+  const F = out.fields;
+  F.dateKey = nbParseDate(F.date); F.timeKey = nbParseTime(F.time);
+  F.paxN = parseInt(String(F.pax || '').replace(/[^0-9]/g, ''), 10) || 0;
+  F.contactClean = String(F.contact || '').replace(/[^0-9+\- ]/g, '').replace(/\s+/g, ' ').trim();
+  F.eventType = nbEventType(F.occasion);
+  if (F.date && !F.dateKey) out.warnings.push('Could not read the date "' + F.date + '". Please pick it.');
+  if (!F.date) out.warnings.push('No date found.');
+  if (F.time && !F.timeKey) out.warnings.push('Could not read the time "' + F.time + '". Please set it.');
+  if (!F.time) out.warnings.push('No time found.');
+  if (!F.client) out.warnings.push('No client name found.');
+  if (!F.contact) out.warnings.push('No contact found.'); else if (F.contactClean.replace(/\D/g, '').length < 10) out.warnings.push('Contact looks short: "' + F.contact + '".');
+  if (!F.venue) out.warnings.push('No venue found.');
+  if (!F.paxN) out.warnings.push('No number of pax found.');
+  if (!F.motif) out.warnings.push('No color motif found.');
+  if (!F.occasion) out.warnings.push('No occasion found.');
+  out.unmatched.forEach(u => out.warnings.push('"' + u + '" is not in your menu list. Check the spelling or place it below.'));
+  extrasWarn(out);
+  NB_CATS.forEach(c => { if (!out.menu[c] && items.length) out.warnings.push('No ' + NB_CAT_LABEL[c] + ' dish found.'); });
+  if (items.length && !out.drinks) out.warnings.push('No drinks found.');
+  return out;
+}
+function extrasWarn(out) { out.extras.forEach(e => { if (!e.free) out.warnings.push('Extra ' + NB_CAT_LABEL[e.cat] + ' dish "' + e.dish + '" was not marked free. It is priced at ₱0, so edit the price if you charge for it.'); }); }
+/* NB-PARSER-END */
+
+/* NB-UI-START */
+// ── Admin "New booking": paste the client's form, review, save ──────────────
+let _nb = { cfg: null, cfgPromise: null, ref: '', busy: false, tok: 0, dateFull: null, inclusions: [] };
+const nbEl = id => document.getElementById(id);
+const NB_DEFAULT_CFG = { packages: [{ pax: 30, price: 13000 }, { pax: 40, price: 16000 }, { pax: 50, price: 20000 }, { pax: 100, price: 40000 }, { pax: 150, price: 60000 }], customRates: { below: 433, above: 400, threshold: 40 }, menus: null, fallback: true };
+const NB_EXAMPLE = 'Date of Event: December 14, 2026\nTime: 9AM\nClient Name: Heza Elias\nContact: 09122000846\nVenue:  ICNHS Daguhoy Bldg 2nd Flr Section Sapphire\nNo.Pax:  50\nColor Motif: Royal Blue and Gold\nOccassion: Christmas Party\n\nName of Menus pls provide:\n1 Beef Steak Filipino\n1 Fish Fillet Mango Sauce\n1 Buttered Chicken with Lumpia Shanghai\n1 Beef Lasagna\n1  Chopsuey with Quail egg\nCrispy Kangkong - free\nRice\nSoftdrinks\nMineral water';
+
+function nbShowBtn() { const b = nbEl('nbOpenBtn'); if (b) b.style.display = roleAtLeast('staff') ? '' : 'none'; }
+
+function nbLoadCfg() {
+  if (_nb.cfgPromise) return _nb.cfgPromise;
+  _nb.cfgPromise = apFetch(SCRIPT_URL + '?action=config&ts=' + Date.now()).then(j => {
+    if (!j || !j.success) throw new Error((j && j.error) || 'config');
+    _nb.cfg = { packages: (j.packages || []).filter(p => p.pax > 0 && p.price > 0), customRates: j.customRates || NB_DEFAULT_CFG.customRates, menus: j.menus || null };
+    if (!_nb.cfg.packages.length) _nb.cfg.packages = NB_DEFAULT_CFG.packages;
+    return _nb.cfg;
+  }).catch(() => { _nb.cfg = NB_DEFAULT_CFG; return _nb.cfg; });
+  return _nb.cfgPromise;
+}
+
+function nbOpen() {
+  if (!roleAtLeast('staff')) { showToast('Staff login required', 'red'); return; }
+  const old = nbEl('nbOverlay'); if (old) old.remove();
+  _nb.ref = ''; _nb.busy = false; _nb.dateFull = null; _nb.inclusions = []; _nb.cfgPromise = null;
+  const ov = document.createElement('div'); ov.id = 'nbOverlay';
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.65);z-index:99997;display:flex;align-items:flex-start;justify-content:center;padding:1rem;overflow-y:auto;';
+  const F = (label, inner, span) => '<div style="' + (span ? 'grid-column:1/-1;' : '') + '"><label class="entry-label">' + label + '</label>' + inner + '</div>';
+  const I = (id, type, extra) => '<input class="entry-input" id="' + id + '" type="' + (type || 'text') + '" ' + (extra || '') + '/>';
+  const sec = t => '<div style="grid-column:1/-1;font-family:\'Playfair Display\',serif;color:var(--gold);font-size:1rem;margin-top:0.5rem;border-bottom:1px solid var(--border2);padding-bottom:0.25rem;">' + t + '</div>';
+  const mgr = roleAtLeast('manager');
+  ov.innerHTML = '<div style="background:var(--surface);border:1px solid var(--border2);border-radius:14px;max-width:760px;width:100%;margin:auto;padding:1.2rem 1.3rem 1.4rem;color:var(--text);box-shadow:0 20px 60px rgba(0,0,0,0.5);">'
+    + '<div style="display:flex;align-items:center;gap:0.6rem;margin-bottom:0.4rem;"><div style="font-family:\'Playfair Display\',serif;font-size:1.25rem;color:var(--gold);flex:1;">➕ New booking</div><button class="refresh-btn" onclick="nbClose()">✕ Close</button></div>'
+    + '<div style="font-size:0.78rem;color:var(--muted);margin-bottom:0.5rem;">Paste the client\'s filled-in form below. It fills everything in for you. Check it, fix anything, then save.</div>'
+    + '<textarea class="entry-input" id="nbPaste" rows="7" placeholder="Date of Event: ...&#10;Time: ...&#10;Client Name: ...&#10;Contact: ...&#10;Venue: ...&#10;No.Pax: ...&#10;Color Motif: ...&#10;Occasion: ...&#10;&#10;Name of Menus:&#10;1 Beef ...&#10;1 Fish ..." style="width:100%;font-family:inherit;resize:vertical;" oninput="nbPasteInput()"></textarea>'
+    + '<div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin:0.5rem 0 0.2rem;"><button class="refresh-btn" style="background:var(--gold);color:#1a1209;border-color:var(--gold);font-weight:600;" onclick="nbRead()">✨ Read &amp; fill the form</button><button class="refresh-btn" onclick="nbExample()">Use example</button><button class="refresh-btn" onclick="nbEl(\'nbPaste\').value=\'\'">Clear</button></div>'
+    + '<div id="nbWarn" style="font-size:0.78rem;margin:0.5rem 0;"></div>'
+    + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:0.7rem 0.8rem;">'
+    + sec('Event')
+    + F('Date of event *', I('nbDate', 'date', 'onchange="nbDateChanged()"'))
+    + F('Time *', I('nbTime', 'time', 'onchange="nbDateChanged()"'))
+    + F('Client name *', I('nbClient', 'text', 'maxlength="120"'))
+    + F('Contact *', I('nbContact', 'text', 'maxlength="40"'))
+    + F('Email (optional)', I('nbEmail', 'email', 'maxlength="120" placeholder="for confirmation emails"'))
+    + F('No. of pax *', I('nbPax', 'number', 'min="1" max="2000" oninput="nbPaxChanged()"'))
+    + F('Venue *', I('nbVenue', 'text', 'maxlength="200"'), true)
+    + F('Occasion', I('nbOccasion', 'text', 'maxlength="100"'))
+    + F('Event type', '<select class="entry-input" id="nbEventType">' + NB_EVENT_TYPES.map(t => '<option>' + t + '</option>').join('') + '</select>')
+    + F('Color motif', I('nbMotif', 'text', 'maxlength="80"'))
+    + '<div id="nbAvail" style="grid-column:1/-1;"></div>'
+    + sec('Package &amp; payment')
+    + F('Package', '<select class="entry-input" id="nbPkg" onchange="nbPkgChanged()"></select>')
+    + F('Total (₱)', I('nbTotal', 'number', 'min="0" oninput="nbTotalEdited()"'))
+    + F('Payment', '<select class="entry-input" id="nbPayMode" onchange="nbRecalc()"><option>50% Downpayment</option><option>Full Payment</option><option>Custom Amount</option></select>')
+    + F('Downpayment (₱)', I('nbDown', 'number', 'min="0" oninput="nbRecalc(true)"'))
+    + F('Balance', '<div id="nbBalance" class="entry-input" style="background:transparent;">₱0</div>')
+    + F('Status', '<select class="entry-input" id="nbStatus"><option value="NEW">NEW</option>' + (mgr ? '<option value="Confirmed">Confirmed</option>' : '') + '</select>')
+    + sec('Menu')
+    + ['beef', 'fish', 'chicken', 'veggie', 'pasta'].map(c => F(NB_CAT_LABEL[c], I('nb_' + c, 'text', 'list="nbDl_' + c + '" maxlength="80"') + '<datalist id="nbDl_' + c + '"></datalist>')).join('')
+    + F('Drinks', '<select class="entry-input" id="nbDrinks"><option value="">—</option><option>' + NB_DRINKS.soft + '</option><option>' + NB_DRINKS.water + '</option><option>' + NB_DRINKS.both + '</option></select>')
+    + F('Desserts (comma separated)', I('nbDessert', 'text', 'maxlength="160"'))
+    + '<div style="grid-column:1/-1;"><label class="entry-label">Extra / free dishes</label><div id="nbExtras"></div><button class="refresh-btn" style="margin-top:0.3rem;" onclick="nbAddExtra()">+ Add extra dish</button></div>'
+    + F('Notes (shown to the client)', '<textarea class="entry-input" id="nbNotes" rows="2" maxlength="500" style="font-family:inherit;"></textarea>', true)
+    + '</div>'
+    + '<div id="nbSaveMsg" style="font-size:0.8rem;margin-top:0.8rem;min-height:1.1em;"></div>'
+    + '<div style="display:flex;gap:0.5rem;margin-top:0.4rem;"><button class="refresh-btn" id="nbSaveBtn" style="flex:1;background:#2e7d32;color:#fff;border-color:#2e7d32;font-weight:600;padding:0.6rem;" onclick="nbSave()">💾 Save booking</button><button class="refresh-btn" onclick="nbClose()">Cancel</button></div>'
+    + '</div>';
+  ov.onclick = e => { if (e.target === ov && !nbEl('nbPaste').value && !nbEl('nbClient').value) nbClose(); };
+  document.body.appendChild(ov);
+  nbBuildPkgSelect(NB_DEFAULT_CFG);
+  nbLoadCfg().then(cfg => {
+    nbBuildPkgSelect(cfg); nbBuildDatalists(cfg);
+    if (cfg.fallback) nbWarn(['Could not load your live prices and menu list, so standard rates are used. Check the total before saving.']);
+    nbRecalc();
+  });
+  setTimeout(() => { const t = nbEl('nbPaste'); if (t) t.focus(); }, 60);
+}
+function nbClose() { const o = nbEl('nbOverlay'); if (o) o.remove(); }
+function nbExample() { nbEl('nbPaste').value = NB_EXAMPLE; nbRead(); }
+function nbPasteInput() { clearTimeout(_nb._pt); _nb._pt = setTimeout(() => { const v = nbEl('nbPaste'); if (v && /:/.test(v.value) && !nbEl('nbClient').value) nbRead(); }, 700); }
+function nbWarn(list, good) {
+  const el = nbEl('nbWarn'); if (!el) return;
+  if (!list.length) { el.innerHTML = good ? '<div style="color:#66bb6a;">' + good + '</div>' : ''; return; }
+  el.innerHTML = '<div style="background:rgba(255,167,38,0.12);border:1px solid rgba(255,167,38,0.5);color:#ffb74d;border-radius:8px;padding:0.5rem 0.7rem;">⚠ Please check:<ul style="margin:0.25rem 0 0 1.1rem;padding:0;">' + list.map(w => '<li>' + escapeHtml(w) + '</li>').join('') + '</ul></div>' + (good ? '<div style="color:#66bb6a;margin-top:0.3rem;">' + good + '</div>' : '');
+}
+function nbBuildPkgSelect(cfg) {
+  const sel = nbEl('nbPkg'); if (!sel) return; const keep = sel.value;
+  sel.innerHTML = cfg.packages.map(p => '<option value="fixed:' + p.pax + '">₱' + (p.price / 1000) + 'K · ' + p.pax + ' guests (₱' + Number(p.price).toLocaleString('en-PH') + ')</option>').join('')
+    + '<option value="custom">Custom guest count (rate per guest)</option><option value="manual">Manual price (type the total)</option>';
+  if (keep && [...sel.options].some(o => o.value === keep)) sel.value = keep;
+}
+function nbBuildDatalists(cfg) {
+  const m = cfg.menus; if (!m) return;
+  ['beef', 'fish', 'chicken', 'veggie', 'pasta'].forEach(c => { const dl = nbEl('nbDl_' + c); if (dl) dl.innerHTML = (m[c] || []).map(it => '<option value="' + escapeHtml(nbCleanDish(it.name || it)) + '"></option>').join(''); });
+}
+function nbPkgInfo() {
+  const v = nbEl('nbPkg').value, pax = parseInt(nbEl('nbPax').value, 10) || 0, cfg = _nb.cfg || NB_DEFAULT_CFG;
+  if (v.indexOf('fixed:') === 0) { const p = cfg.packages.find(x => 'fixed:' + x.pax === v); return p ? { label: '₱' + (p.price / 1000) + 'K Package for ' + p.pax + ' Pax', price: p.price, pax: p.pax } : null; }
+  const c = nbPickPackage(pax, { packages: [], customRates: cfg.customRates });
+  return v === 'manual' ? { label: 'Custom Package for ' + pax + ' Pax', price: null, pax } : { label: c.label, price: c.price, pax };
+}
+function nbPaxChanged() {
+  const sel = nbEl('nbPkg'), pax = parseInt(nbEl('nbPax').value, 10) || 0;
+  if (sel.value !== 'manual') { const p = nbPickPackage(pax, _nb.cfg || NB_DEFAULT_CFG); sel.value = p.kind === 'fixed' ? 'fixed:' + pax : 'custom'; }
+  nbPkgChanged();
+}
+function nbPkgChanged() {
+  const v = nbEl('nbPkg').value;
+  if (v.indexOf('fixed:') === 0) nbEl('nbPax').value = v.slice(6);
+  const info = nbPkgInfo(); if (info && info.price !== null) nbEl('nbTotal').value = info.price;
+  nbRecalc();
+}
+function nbTotalEdited() { nbEl('nbPkg').value = 'manual'; nbRecalc(); }
+function nbRecalc(downEdited) {
+  const total = Math.max(0, Math.round(Number(nbEl('nbTotal').value) || 0)), mode = nbEl('nbPayMode').value, d = nbEl('nbDown');
+  if (mode === '50% Downpayment') { d.value = Math.ceil(total * 0.5); d.disabled = true; }
+  else if (mode === 'Full Payment') { d.value = total; d.disabled = true; }
+  else { d.disabled = false; if (!downEdited && !d.value) d.value = Math.ceil(total * 0.5); }
+  const down = Math.min(total, Math.max(0, Math.round(Number(d.value) || 0)));
+  nbEl('nbBalance').textContent = '₱' + (total - down).toLocaleString('en-PH');
+}
+function nbAddExtra(cat, dish, price, free) {
+  const box = nbEl('nbExtras'), row = document.createElement('div');
+  row.style.cssText = 'display:flex;gap:0.4rem;margin-bottom:0.35rem;flex-wrap:wrap;align-items:center;';
+  row.className = 'nbExtraRow';
+  row.innerHTML = '<select class="entry-input nbx-cat" style="flex:0 0 110px;width:auto;">' + ['beef', 'fish', 'chicken', 'veggie', 'pasta', 'dessert'].map(c => '<option value="' + c + '"' + (c === cat ? ' selected' : '') + '>' + NB_CAT_LABEL[c] + '</option>').join('') + '</select>'
+    + '<input class="entry-input nbx-dish" style="flex:1;min-width:140px;width:auto;" maxlength="80" placeholder="Dish" value="' + escapeHtml(dish || '') + '"/>'
+    + '<input class="entry-input nbx-price" type="number" min="0" style="flex:0 0 100px;width:auto;" placeholder="₱ price" value="' + (price || 0) + '"/>'
+    + '<span style="font-size:0.72rem;color:var(--muted);">' + (free ? 'FREE' : '') + '</span>'
+    + '<button class="refresh-btn" onclick="this.parentNode.remove()">✕</button>';
+  box.appendChild(row);
+}
+function nbSet(id, v) { const e = nbEl(id); if (e) e.value = v == null ? '' : v; }
+async function nbRead() {
+  const text = nbEl('nbPaste').value; if (!text.trim()) { nbWarn(['Paste the booking text first.']); return; }
+  const cfg = await nbLoadCfg(); nbBuildPkgSelect(cfg); nbBuildDatalists(cfg);
+  const r = nbParse(text, cfg.menus), F = r.fields;
+  nbSet('nbDate', F.dateKey); nbSet('nbTime', F.timeKey); nbSet('nbClient', F.client); nbSet('nbContact', F.contactClean || F.contact);
+  nbSet('nbVenue', F.venue); nbSet('nbPax', F.paxN || ''); nbSet('nbOccasion', F.occasion); nbSet('nbMotif', F.motif); nbSet('nbEmail', F.email || '');
+  nbEl('nbEventType').value = F.eventType;
+  ['beef', 'fish', 'chicken', 'veggie', 'pasta'].forEach(c => nbSet('nb_' + c, r.menu[c] || ''));
+  nbSet('nbDrinks', r.drinks);
+  if (r.drinks && ![...nbEl('nbDrinks').options].some(o => o.value === r.drinks)) { const o = document.createElement('option'); o.textContent = r.drinks; nbEl('nbDrinks').appendChild(o); nbEl('nbDrinks').value = r.drinks; }
+  nbSet('nbDessert', r.dessert.join(', '));
+  nbEl('nbExtras').innerHTML = ''; r.extras.forEach(e => nbAddExtra(e.cat, e.dish, e.price, e.free));
+  r.unmatched.forEach(u => nbAddExtra(nbGuessCat(u) || 'beef', u, 0, false));
+  _nb.inclusions = r.inclusions;
+  const notes = []; if (F.notes) notes.push(F.notes); if (r.inclusions.length) notes.push('Includes: ' + r.inclusions.filter((v, i, a) => a.indexOf(v) === i).join(', '));
+  nbSet('nbNotes', notes.join(' | '));
+  if (F.paxN) { nbEl('nbPkg').value = 'custom'; nbPaxChanged(); }
+  nbEl('nbPayMode').value = '50% Downpayment';
+  if (F.package || F.total) { /* explicit price in the text wins */
+    const tot = parseInt(String(F.total || '').replace(/[^0-9]/g, ''), 10); if (tot) { nbSet('nbTotal', tot); nbEl('nbPkg').value = 'manual'; }
+  }
+  if (F.down) { const dn = parseInt(String(F.down).replace(/[^0-9]/g, ''), 10); if (dn) { nbEl('nbPayMode').value = 'Custom Amount'; nbSet('nbDown', dn); } }
+  nbRecalc(true); nbDateChanged();
+  const info = nbPkgInfo();
+  nbWarn(r.warnings, '✓ Read ' + (nbEl('nbClient').value || 'the booking') + '. ' + (info ? info.label + (info.price !== null ? ' · ₱' + Number(nbEl('nbTotal').value || 0).toLocaleString('en-PH') : '') + '. ' : '') + 'Check below, then Save.');
+}
+async function nbDateChanged() {
+  const key = nbEl('nbDate').value, box = nbEl('nbAvail'); if (!box) return; const my = ++_nb.tok; _nb.dateFull = null;
+  if (!key) { box.innerHTML = ''; return; }
+  const t = nbEl('nbTime').value || '23:59', when = new Date(key + 'T' + t + ':00'), past = when < new Date();
+  let html = past ? '<div style="color:#ffb74d;font-size:0.78rem;">⏳ This date/time has already passed. You can still save it for your records.</div>' : '';
+  box.innerHTML = html + '<div style="color:var(--muted);font-size:0.76rem;">Checking the date…</div>';
+  try {
+    const j = await apFetch(SCRIPT_URL + '?action=checkDate&date=' + encodeURIComponent(key) + '&ts=' + Date.now());
+    if (my !== _nb.tok) return;
+    if (j && j.success && j.full) {
+      _nb.dateFull = { blocked: !!j.blocked };
+      box.innerHTML = html + '<div style="background:rgba(244,67,54,0.12);border:1px solid rgba(244,67,54,0.5);color:#ff8a80;border-radius:8px;padding:0.5rem 0.7rem;font-size:0.8rem;">🚫 ' + (j.blocked ? 'This date is blocked.' : 'This date is fully booked.') + ' Clients cannot book it.<label style="display:flex;gap:0.4rem;align-items:center;margin-top:0.35rem;color:var(--text);"><input type="checkbox" id="nbOverride"/> Book it anyway (staff override)</label></div>';
+    } else if (j && j.success) {
+      box.innerHTML = html + '<div style="color:#66bb6a;font-size:0.78rem;">✓ Date is open' + (j.confirmed ? ' (' + j.confirmed + ' confirmed booking' + (j.confirmed === 1 ? '' : 's') + ' that day)' : '') + '.</div>';
+    } else box.innerHTML = html;
+  } catch (e) { if (my === _nb.tok) box.innerHTML = html; }
+}
+function nbCollect() {
+  const v = id => (nbEl(id).value || '').trim(), pax = parseInt(v('nbPax'), 10) || 0, info = nbPkgInfo();
+  const total = Math.max(0, Math.round(Number(nbEl('nbTotal').value) || 0)), down = Math.min(total, Math.max(0, Math.round(Number(nbEl('nbDown').value) || 0)));
+  const extras = [...document.querySelectorAll('.nbExtraRow')].map(r => ({ cat: r.querySelector('.nbx-cat').value, dish: r.querySelector('.nbx-dish').value.trim(), price: Math.max(0, Math.round(Number(r.querySelector('.nbx-price').value) || 0)) })).filter(e => e.dish);
+  const dess = v('nbDessert').split(',').map(s => s.trim()).filter(Boolean).concat(extras.filter(e => e.cat === 'dessert').map(e => e.dish));
+  const addonOrders = extras.filter(e => e.cat !== 'dessert').map(e => ({ category: NB_CAT_LABEL[e.cat], dish: e.dish, pax, price: e.price }));
+  if (!_nb.ref) _nb.ref = 'APT-' + Date.now().toString(36).toUpperCase().slice(-6);
+  return { bookingRef: _nb.ref, clientName: v('nbClient'), contact: v('nbContact'), email: v('nbEmail'), eventType: nbEl('nbEventType').value, occasion: v('nbOccasion'),
+    eventDate: v('nbDate'), eventTime: v('nbTime'), venue: v('nbVenue'), colorMotif: v('nbMotif'), package: info ? info.label : '', numPax: pax, totalPrice: total, downpayment: down,
+    paymentMode: nbEl('nbPayMode').value, menu: { beef: v('nb_beef'), fish: v('nb_fish'), chicken: v('nb_chicken'), veggie: v('nb_veggie'), pasta: v('nb_pasta'), dessert: dess, drinks: nbEl('nbDrinks').value },
+    addonOrders, lechon: false, notes: v('nbNotes') };
+}
+async function nbSave() {
+  if (_nb.busy) return; const msg = nbEl('nbSaveMsg'), btn = nbEl('nbSaveBtn');
+  const say = (t, c) => { msg.textContent = t; msg.style.color = c || 'var(--muted)'; };
+  const d = nbCollect(), miss = [];
+  if (!d.eventDate) miss.push('date'); if (!d.eventTime) miss.push('time'); if (!d.clientName) miss.push('client name'); if (!d.contact) miss.push('contact');
+  if (!d.venue) miss.push('venue'); if (!d.numPax) miss.push('number of pax'); if (!d.totalPrice) miss.push('total price');
+  if (miss.length) { say('Please fill in: ' + miss.join(', ') + '.', '#ff8a80'); return; }
+  const ov = nbEl('nbOverride'), override = !!(ov && ov.checked);
+  if (_nb.dateFull && !override) { say('That date is ' + (_nb.dateFull.blocked ? 'blocked' : 'fully booked') + '. Tick "Book it anyway" above, or pick another date.', '#ff8a80'); return; }
+  _nb.busy = true; btn.disabled = true; btn.textContent = 'Saving…'; say('Saving…');
+  try {
+    const p = new URLSearchParams({ action: 'adminNewBooking', token: sessionToken, data: JSON.stringify(d), override: override ? '1' : '0', status: nbEl('nbStatus').value, ts: Date.now() });
+    const j = await apFetch(SCRIPT_URL + '?' + p.toString(), undefined, 2);
+    if (j && j.success) {
+      const ref = j.ref || d.bookingRef; nbClose();
+      showToast(j.duplicate ? 'ℹ️ Already saved as ' + ref + ' (not added twice)' : '✅ Booking ' + ref + ' saved for ' + d.clientName + (j.status === 'Confirmed' ? ' (Confirmed)' : ''), 'gold');
+      try { await loadBookings(); openModalByRef(ref); } catch (e) {}
+      return;
+    }
+    if (j && j.fullyBooked) { say('The server says that date is ' + (j.blocked ? 'blocked' : 'fully booked') + '. Tick "Book it anyway" to override.', '#ff8a80'); if (!_nb.dateFull) { _nb.dateFull = { blocked: !!j.blocked }; nbDateChanged(); } }
+    else say(backendHint((j && j.error) || 'Could not save. Please try again.'), '#ff8a80');
+  } catch (e) { say('Could not reach the server. Nothing was saved, so it is safe to try again.', '#ff8a80'); }
+  _nb.busy = false; btn.disabled = false; btn.textContent = '💾 Save booking';
+}
+/* NB-UI-END */
 
 function backendHint(msg) {
   msg = String(msg || '');
