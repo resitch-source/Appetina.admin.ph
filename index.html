@@ -641,6 +641,7 @@ body.sb-collapsed .nv-group{margin-bottom:0.5rem;padding-bottom:0.5rem;border-bo
     <nav class="sb-nav">
       <div class="nv-group"><div class="nv-group-lbl">Overview</div>
         <button class="nav-tab active" id="tabDashboard" onclick="switchTab('dashboard')"><span class="nv-ico">📊</span><span class="nv-lbl">Dashboard</span></button>
+        <button class="nav-tab" id="tabReports" onclick="switchTab('reports')" style="display:none;"><span class="nv-ico">📑</span><span class="nv-lbl">Reports</span></button>
         <button class="nav-tab" id="tabAnalytics" onclick="switchTab('analytics')"><span class="nv-ico">📈</span><span class="nv-lbl">Analytics</span></button>
         <button class="nav-tab" id="tabWorkflows" onclick="switchTab('workflows')"><span class="nv-ico">🔀</span><span class="nv-lbl">Workflows</span></button>
       </div>
@@ -769,6 +770,7 @@ body.sb-collapsed .nv-group{margin-bottom:0.5rem;padding-bottom:0.5rem;border-bo
     <div style="display:flex;gap:0.5rem;margin-bottom:0.9rem;">
       <button class="filter-chip-bl active" id="bkViewGrid" onclick="setBkView('grid')">📋 Grid</button>
       <button class="filter-chip-bl" id="bkViewCal" onclick="setBkView('calendar')">📅 Calendar</button>
+      <button class="filter-chip-bl" id="fbOpenBtn" onclick="fbOpen()" style="display:none;background:#1877f2;color:#fff;border-color:#1877f2;font-weight:600;">📥 Facebook inbox</button>
       <button class="filter-chip-bl" id="nbOpenBtn" onclick="nbOpen()" style="display:none;margin-left:auto;background:var(--gold);color:#1a1209;border-color:var(--gold);font-weight:600;">➕ New booking</button>
     </div>
     <div id="dupBanner" style="display:none;align-items:center;gap:0.7rem;flex-wrap:wrap;background:rgba(255,167,38,0.12);border:1px solid rgba(255,167,38,0.5);color:#ffb74d;border-radius:10px;padding:0.6rem 0.9rem;margin-bottom:0.9rem;font-size:0.82rem;">
@@ -967,6 +969,8 @@ body.sb-collapsed .nv-group{margin-bottom:0.5rem;padding-bottom:0.5rem;border-bo
   </div>
 
   <!-- ANALYTICS & BI VIEW -->
+  <div id="reportsView" class="main" style="display:none;"></div>
+
   <div id="analyticsView" class="main" style="display:none;">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem;flex-wrap:wrap;gap:0.5rem;">
       <h2 style="font-family:'Playfair Display',serif;font-size:1.5rem;color:var(--gold);margin:0;">📈 Analytics & Business Intelligence</h2>
@@ -2841,7 +2845,7 @@ async function loadBookings() {
   try { updateStats(); } catch(e) { console.warn('updateStats error:', e); }
   try { applyFilters(); } catch(e) { console.warn('applyFilters error:', e); }
   try { checkDuplicateBanner(); } catch(e) { console.warn('dup banner error:', e); }
-  try { nbShowBtn(); } catch(e) {}
+  try { nbShowBtn(); fbShowBtn(); repShowTab(); } catch(e) {}
   showToast('OK Loaded ' + allBookings.length + ' bookings', 'gold');
   setSync('ok', allBookings.length + ' bookings in sync');
 }
@@ -3305,6 +3309,7 @@ function switchTab(tab) {
   document.getElementById('tabBookkeeping').classList.toggle('active', tab === 'bookkeeping');
   document.getElementById('tabAssets').classList.toggle('active', tab === 'assets');
   document.getElementById('tabAnalytics').classList.toggle('active', tab === 'analytics');
+  document.getElementById('tabReports').classList.toggle('active', tab === 'reports');
   document.getElementById('tabInventory').classList.toggle('active', tab === 'inventory');
   document.getElementById('tabDelivery').classList.toggle('active', tab === 'delivery');
   document.getElementById('tabSupport').classList.toggle('active', tab === 'support');
@@ -3324,6 +3329,7 @@ function switchTab(tab) {
   document.getElementById('bookkeepingView').style.display = tab === 'bookkeeping' ? 'block' : 'none';
   document.getElementById('assetsView').style.display = tab === 'assets' ? 'block' : 'none';
   document.getElementById('analyticsView').style.display = tab === 'analytics' ? 'block' : 'none';
+  document.getElementById('reportsView').style.display = tab === 'reports' ? 'block' : 'none';
   document.getElementById('inventoryView').style.display = tab === 'inventory' ? 'block' : 'none';
   document.getElementById('deliveryView').style.display = tab === 'delivery' ? 'block' : 'none';
   document.getElementById('supportView').style.display = tab === 'support' ? 'block' : 'none';
@@ -3342,6 +3348,7 @@ function switchTab(tab) {
   if (tab === 'bookkeeping') loadLedger();
   if (tab === 'assets') loadAssets();
   if (tab === 'analytics') loadAnalytics();
+  if (tab === 'reports') repStart(); else repStop();
   if (tab === 'inventory') loadInventory();
   if (tab === 'delivery') loadDeliveries(); else stopDeliveryPolling();
   if (tab === 'support') loadTickets();
@@ -7051,7 +7058,7 @@ function calNext()  { calMonth++; if(calMonth > 11){ calMonth=0; calYear++; } re
 let _blocked = {};      // { 'YYYY-MM-DD': 'private reason' }
 let _blkPicked = '';
 
-const EXPECTED_BACKEND_BUILD = '2026-12-14-admin-entry';
+const EXPECTED_BACKEND_BUILD = '2026-12-17-reports-calendar';
 async function checkBackendBuild() {
   const el = document.getElementById('blkBackend');
   if (!el) return false;
@@ -7261,7 +7268,7 @@ function nbParseDate(v) {
 
 function nbParseTime(v) {
   v = String(v || '').trim().toLowerCase(); let x;
-  if (/\bnoon\b/.test(v)) return '12:00';
+  if (/\bnoon\b|\b12\s*n\.?n\.?(?![a-z])|\bnn\b/.test(v)) return '12:00';
   if ((x = v.match(/(\d{1,2})(?:\s*[:.]\s*(\d{2}))?\s*([ap])\.?\s*m\b\.?/))) {
     let h = +x[1], mi = +(x[2] || 0); if (h < 1 || h > 12 || mi > 59) return '';
     if (x[3] === 'p' && h < 12) h += 12; if (x[3] === 'a' && h === 12) h = 0;
@@ -7422,10 +7429,10 @@ function nbLoadCfg() {
   return _nb.cfgPromise;
 }
 
-function nbOpen() {
+function nbOpen(prefill, ctx) {
   if (!roleAtLeast('staff')) { showToast('Staff login required', 'red'); return; }
   const old = nbEl('nbOverlay'); if (old) old.remove();
-  _nb.ref = ''; _nb.busy = false; _nb.dateFull = null; _nb.inclusions = []; _nb.cfgPromise = null;
+  _nb.ref = ''; _nb.busy = false; _nb.dateFull = null; _nb.inclusions = []; _nb.cfgPromise = null; _nb.fbIds = (ctx && ctx.msgIds) || [];
   const ov = document.createElement('div'); ov.id = 'nbOverlay';
   ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.65);z-index:99997;display:flex;align-items:flex-start;justify-content:center;padding:1rem;overflow-y:auto;';
   const F = (label, inner, span) => '<div style="' + (span ? 'grid-column:1/-1;' : '') + '"><label class="entry-label">' + label + '</label>' + inner + '</div>';
@@ -7475,8 +7482,9 @@ function nbOpen() {
     nbBuildPkgSelect(cfg); nbBuildDatalists(cfg);
     if (cfg.fallback) nbWarn(['Could not load your live prices and menu list, so standard rates are used. Check the total before saving.']);
     nbRecalc();
+    if (prefill) { const t = nbEl('nbPaste'); if (t) { t.value = prefill; nbRead(); } }
   });
-  setTimeout(() => { const t = nbEl('nbPaste'); if (t) t.focus(); }, 60);
+  setTimeout(() => { const t = nbEl('nbPaste'); if (t && !prefill) t.focus(); }, 60);
 }
 function nbClose() { const o = nbEl('nbOverlay'); if (o) o.remove(); }
 function nbExample() { nbEl('nbPaste').value = NB_EXAMPLE; nbRead(); }
@@ -7603,9 +7611,10 @@ async function nbSave() {
     const p = new URLSearchParams({ action: 'adminNewBooking', token: sessionToken, data: JSON.stringify(d), override: override ? '1' : '0', status: nbEl('nbStatus').value, ts: Date.now() });
     const j = await apFetch(SCRIPT_URL + '?' + p.toString(), undefined, 2);
     if (j && j.success) {
-      const ref = j.ref || d.bookingRef; nbClose();
+      const ref = j.ref || d.bookingRef; const fbIds = _nb.fbIds || []; _nb.fbIds = []; nbClose();
+      if (fbIds.length) { try { await apFetch(SCRIPT_URL + '?' + new URLSearchParams({ action: 'fbMark', token: sessionToken, ids: JSON.stringify(fbIds), ref, ts: Date.now() }).toString()); if (typeof _fb !== 'undefined') _fb.msgs.forEach(m => { if (fbIds.indexOf(m.id) >= 0) m.imported = ref; }); } catch (e) {} }
       showToast(j.duplicate ? 'ℹ️ Already saved as ' + ref + ' (not added twice)' : '✅ Booking ' + ref + ' saved for ' + d.clientName + (j.status === 'Confirmed' ? ' (Confirmed)' : ''), 'gold');
-      try { await loadBookings(); openModalByRef(ref); } catch (e) {}
+      try { await loadBookings(); if (fbIds.length && document.getElementById('fbOverlay')) fbRender(); else openModalByRef(ref); } catch (e) {}
       return;
     }
     if (j && j.fullyBooked) { say('The server says that date is ' + (j.blocked ? 'blocked' : 'fully booked') + '. Tick "Book it anyway" to override.', '#ff8a80'); if (!_nb.dateFull) { _nb.dateFull = { blocked: !!j.blocked }; nbDateChanged(); } }
@@ -7614,6 +7623,558 @@ async function nbSave() {
   _nb.busy = false; btn.disabled = false; btn.textContent = '💾 Save booking';
 }
 /* NB-UI-END */
+
+/* FB-CORE-START */
+// ── Facebook inbox: duplicate rules + latest-entry pick (pure logic, no DOM) ──
+const FB_FIELDS = [
+  { key: 'date',   label: 'Event date' },
+  { key: 'mobile', label: 'Mobile number' },
+  { key: 'name',   label: 'Client name' },
+  { key: 'venue',  label: 'Venue' },
+  { key: 'pax',    label: 'No. of pax' },
+  { key: 'sender', label: 'Same Facebook account' }
+];
+function fbDefaultRules() {
+  return { modes: { date: 'must', mobile: 'optional', name: 'optional', venue: 'ignore', pax: 'ignore', sender: 'ignore' }, optMin: 1, nameSimilar: true, days: 60, hideImported: true };
+}
+function fbMs(iso) {
+  const t = Date.parse(String(iso || '').replace(/([+-]\d{2})(\d{2})$/, '$1:$2'));
+  return isNaN(t) ? 0 : t;
+}
+function fbLast10(v) { const d = String(v || '').replace(/\D/g, ''); return d.length >= 7 ? d.slice(-10) : ''; }
+
+function fbEntryFromMessage(msg, menus) {
+  const p = nbParse(msg.text, menus), F = p.fields;
+  const missing = [];
+  if (!F.dateKey) missing.push('date'); if (!F.timeKey) missing.push('time'); if (!F.client) missing.push('client name');
+  if (fbLast10(F.contact).length < 10) missing.push('contact'); if (!F.venue) missing.push('venue'); if (!F.paxN) missing.push('pax');
+  return { msg, p, ms: fbMs(msg.time), date: F.dateKey || '', mobile: fbLast10(F.contact), name: F.client || '', venue: F.venue || '', pax: F.paxN || 0,
+    sender: msg.senderId || '', complete: !missing.length, missing, clean: !p.warnings.length };
+}
+function fbEntryFromBooking(b) {
+  const nd = typeof normalizeDate === 'function' ? normalizeDate(b['Event Date']) : String(b['Event Date'] || '');
+  return { date: nd || '', mobile: fbLast10(b['Contact']), name: String(b['Client Name'] || ''), venue: String(b['Venue'] || ''), pax: parseInt(b['No. of Pax'], 10) || 0, sender: '' };
+}
+function fbNameEq(a, b, similar) {
+  const A = nbTokens(a), B = nbTokens(b); if (!A.length || !B.length) return null;
+  if (!similar) return A.slice().sort().join(' ') === B.slice().sort().join(' ');
+  const used = B.map(() => false); let inter = 0;
+  A.forEach(t => { const k = B.findIndex((u, i) => !used[i] && nbTokEq(t, u)); if (k >= 0) { used[k] = true; inter++; } });
+  return inter >= 2 || (A.length === 1 && B.length === 1 && inter === 1);
+}
+// equal -> true, different -> false, cannot compare (a value is missing) -> null
+function fbFieldEq(key, a, b, rules) {
+  switch (key) {
+    case 'date':   return a.date && b.date ? a.date === b.date : null;
+    case 'mobile': return a.mobile && b.mobile ? a.mobile === b.mobile : null;
+    case 'name':   return fbNameEq(a.name, b.name, rules.nameSimilar);
+    case 'venue':  return a.venue && b.venue ? nbScore(a.venue, b.venue) >= 0.7 : null;
+    case 'pax':    return a.pax && b.pax ? a.pax === b.pax : null;
+    case 'sender': return a.sender && b.sender ? a.sender === b.sender : null;
+  }
+  return null;
+}
+// Must fields: every one has to be comparable AND equal. Optional fields: at least optMin must be equal.
+function fbMatch(a, b, rules) {
+  const must = [], opt = [];
+  FB_FIELDS.forEach(f => { const m = rules.modes[f.key]; if (m === 'must') must.push(f.key); else if (m === 'optional') opt.push(f.key); });
+  if (!must.length && !opt.length) return { match: false, matched: [] };
+  const matched = [];
+  for (const k of must) { if (fbFieldEq(k, a, b, rules) !== true) return { match: false, matched: [] }; matched.push(k); }
+  if (opt.length) {
+    const hit = opt.filter(k => fbFieldEq(k, a, b, rules) === true);
+    if (hit.length < Math.min(Math.max(1, rules.optMin | 0), opt.length)) return { match: false, matched: [] };
+    hit.forEach(k => matched.push(k));
+  }
+  return { match: true, matched };
+}
+// Groups entries that are duplicates of each other. Latest message in each group wins.
+function fbCluster(entries, rules) {
+  const par = entries.map((_, i) => i), find = i => par[i] === i ? i : (par[i] = find(par[i]));
+  for (let i = 0; i < entries.length; i++) for (let j = i + 1; j < entries.length; j++) if (fbMatch(entries[i], entries[j], rules).match) par[find(i)] = find(j);
+  const groups = {}; entries.forEach((e, i) => { (groups[find(i)] = groups[find(i)] || []).push(e); });
+  return Object.values(groups).map(g => {
+    g.sort((x, y) => x.ms - y.ms);                       // oldest -> newest
+    return { latest: g[g.length - 1], older: g.slice(0, -1).reverse(), all: g };
+  }).sort((x, y) => y.latest.ms - x.latest.ms);          // newest groups first
+}
+function fbSavedMatches(entry, bookings, rules) {
+  return (bookings || []).filter(b => String(b['Status'] || '') !== 'Cancelled' && fbMatch(entry, fbEntryFromBooking(b), rules).match);
+}
+// What the latest message says differently from a saved booking (or an older message)
+function fbDiff(entry, other) {
+  const out = [], P = entry.p.fields;
+  const add = (label, from, to) => { if (String(from) !== String(to)) out.push(label + ': ' + (from || '—') + ' → ' + (to || '—')); };
+  if (other.msg) { const o = other.p.fields; add('Date', o.dateKey, P.dateKey); add('Time', o.timeKey, P.timeKey); add('Pax', o.paxN, P.paxN); add('Venue', o.venue, P.venue); add('Contact', fbLast10(o.contact), fbLast10(P.contact)); add('Client', o.client, P.client); }
+  else {
+    const bt = String(other['Event Time'] || '').match(/^(\d{1,2}):(\d{2})/), bTime = bt ? String(bt[1]).padStart(2, '0') + ':' + bt[2] : '';
+    const nd = typeof normalizeDate === 'function' ? normalizeDate(other['Event Date']) : '';
+    if (nd) add('Date', nd, P.dateKey);
+    if (bTime && P.timeKey) add('Time', bTime, P.timeKey);
+    add('Pax', parseInt(other['No. of Pax'], 10) || 0, P.paxN);
+    if (other['Venue'] && P.venue && nbScore(other['Venue'], P.venue) < 0.7) add('Venue', other['Venue'], P.venue);
+    if (fbLast10(other['Contact']) && fbLast10(P.contact) && fbLast10(other['Contact']) !== fbLast10(P.contact)) add('Contact', fbLast10(other['Contact']), fbLast10(P.contact));
+  }
+  return out;
+}
+// messages -> one row per unique booking request
+function fbAnalyze(messages, bookings, menus, rules) {
+  const cutoff = rules.days > 0 ? Date.now() - rules.days * 86400000 : 0;
+  const live = (messages || []).filter(m => (!rules.hideImported || !m.imported) && !m.ignored && (!cutoff || fbMs(m.time) >= cutoff));
+  const entries = live.map(m => fbEntryFromMessage(m, menus));
+  const rows = fbCluster(entries, rules).map(c => {
+    const saved = fbSavedMatches(c.latest, bookings, rules);
+    const status = saved.length ? 'saved' : (c.latest.complete ? 'new' : 'incomplete');
+    return { key: c.latest.msg.id, latest: c.latest, older: c.older, all: c.all, saved, status,
+      diffSaved: saved.length ? fbDiff(c.latest, saved[0]) : [], diffOlder: c.older.map(o => ({ entry: o, diff: fbDiff(c.latest, o) })) };
+  });
+  return { rows, messageCount: live.length, folded: live.length - rows.length };
+}
+/* FB-CORE-END */
+/* FB-UI-START */
+// ── Facebook inbox screen ─────────────────────────────────────────────────
+let _fb = { msgs: [], rules: null, result: null, status: null, sel: {}, refs: {}, busy: false, note: '', err: '' };
+const fbEl = id => document.getElementById(id);
+function fbUrl(action, extra) { return SCRIPT_URL + '?' + new URLSearchParams(Object.assign({ action, token: sessionToken, ts: Date.now() }, extra || {})).toString(); }
+function fbLoadRules() {
+  const d = fbDefaultRules();
+  try { const s = JSON.parse(localStorage.getItem('apFbRules') || 'null'); if (s && s.modes) return Object.assign(d, s, { modes: Object.assign(d.modes, s.modes) }); } catch (e) {}
+  return d;
+}
+function fbSaveRules() { try { localStorage.setItem('apFbRules', JSON.stringify(_fb.rules)); } catch (e) {} }
+function fbShowBtn() { const b = fbEl('fbOpenBtn'); if (b) b.style.display = roleAtLeast('manager') ? '' : 'none'; }
+function fbWhen(iso) { const ms = fbMs(iso); return ms ? new Date(ms).toLocaleString('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''; }
+function fbAgo(iso) { const ms = fbMs(iso); if (!ms) return 'never'; const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; }
+
+function nbBuildPayload(r, cfg, ref) {          // same defaults the New booking form uses, without the form
+  const F = r.fields, pax = F.paxN, pk = nbPickPackage(pax, cfg);
+  let total = pk.price; const t = parseInt(String(F.total || '').replace(/[^0-9]/g, ''), 10); if (t) total = t;
+  let down = Math.ceil(total * 0.5), mode = '50% Downpayment'; const dn = parseInt(String(F.down || '').replace(/[^0-9]/g, ''), 10); if (dn) { down = Math.min(total, dn); mode = 'Custom Amount'; }
+  const addon = r.extras.filter(e => e.cat !== 'dessert').map(e => ({ category: NB_CAT_LABEL[e.cat], dish: e.dish, pax, price: e.price }));
+  const dessert = r.dessert.concat(r.extras.filter(e => e.cat === 'dessert').map(e => e.dish));
+  const notes = []; if (F.notes) notes.push(F.notes); if (r.inclusions.length) notes.push('Includes: ' + r.inclusions.filter((v, i, a) => a.indexOf(v) === i).join(', '));
+  if (r.unmatched.length) notes.push('Also requested: ' + r.unmatched.join(', '));
+  return { bookingRef: ref, clientName: F.client, contact: F.contactClean || F.contact, email: F.email || '', eventType: F.eventType, occasion: F.occasion || '', eventDate: F.dateKey, eventTime: F.timeKey,
+    venue: F.venue, colorMotif: F.motif || '', package: t ? 'Custom Package for ' + pax + ' Pax' : pk.label, numPax: pax, totalPrice: total, downpayment: down, paymentMode: mode,
+    menu: { beef: r.menu.beef || '', fish: r.menu.fish || '', chicken: r.menu.chicken || '', veggie: r.menu.veggie || '', pasta: r.menu.pasta || '', dessert, drinks: r.drinks || '' }, addonOrders: addon, lechon: false, notes: notes.join(' | ') };
+}
+
+function fbOpen() {
+  if (!roleAtLeast('manager')) { showToast('Manager login required', 'red'); return; }
+  const old = fbEl('fbOverlay'); if (old) old.remove();
+  _fb.rules = fbLoadRules(); _fb.sel = {}; _fb.refs = {}; _fb.busy = false; _fb.note = ''; _fb.err = '';
+  const ov = document.createElement('div'); ov.id = 'fbOverlay';
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.65);z-index:99996;display:flex;align-items:flex-start;justify-content:center;padding:1rem;overflow-y:auto;';
+  ov.innerHTML = '<div style="background:var(--surface);border:1px solid var(--border2);border-radius:14px;max-width:860px;width:100%;margin:auto;padding:1.1rem 1.2rem 1.3rem;color:var(--text);box-shadow:0 20px 60px rgba(0,0,0,0.5);">'
+    + '<div style="display:flex;align-items:center;gap:0.6rem;margin-bottom:0.3rem;"><div style="font-family:\'Playfair Display\',serif;font-size:1.25rem;color:#6ea8ff;flex:1;">📥 Facebook inbox</div><button class="refresh-btn" onclick="fbClose()">✕ Close</button></div>'
+    + '<div style="font-size:0.78rem;color:var(--muted);margin-bottom:0.5rem;">Booking messages from your Facebook Page. Duplicates are folded together and the <b>latest</b> message of each client is used.</div>'
+    + '<div id="fbStatus" style="font-size:0.8rem;margin-bottom:0.5rem;"></div><div id="fbSetup"></div>'
+    + '<details id="fbRulesBox" style="background:var(--card);border:1px solid var(--border2);border-radius:10px;padding:0.55rem 0.8rem;margin-bottom:0.6rem;"><summary style="cursor:pointer;font-weight:600;color:var(--gold);font-size:0.85rem;">⚙️ Duplicate rules (customize)</summary><div id="fbRules" style="margin-top:0.6rem;"></div></details>'
+    + '<div id="fbSummary" style="font-size:0.82rem;margin:0.4rem 0;"></div><div id="fbList"></div>'
+    + '<div id="fbBar" style="display:none;position:sticky;bottom:0;background:var(--surface);padding:0.6rem 0 0.1rem;margin-top:0.6rem;border-top:1px solid var(--border2);gap:0.5rem;flex-wrap:wrap;align-items:center;"></div>'
+    + '</div>';
+  document.body.appendChild(ov);
+  fbRenderRules(); fbRefresh(true, false);
+}
+function fbClose() { const o = fbEl('fbOverlay'); if (o) o.remove(); }
+
+function fbSetupHtml(st) {
+  const step = (n, t) => '<li style="margin:0.25rem 0;">' + t + '</li>';
+  return '<div style="background:rgba(24,119,242,0.1);border:1px solid rgba(24,119,242,0.45);border-radius:10px;padding:0.7rem 0.9rem;font-size:0.8rem;margin-bottom:0.6rem;">'
+    + '<div style="font-weight:600;color:#6ea8ff;margin-bottom:0.3rem;">Connect your Facebook Page (one time, free)</div>'
+    + (st && st.hasId !== undefined ? '<div style="margin-bottom:0.3rem;">Found so far: Page ID ' + (st.hasId ? '✅' : '❌') + ' · Page token ' + (st.hasToken ? '✅' : '❌') + '</div>' : '')
+    + '<ol style="margin:0 0 0 1.1rem;padding:0;">'
+    + step(1, 'At <b>developers.facebook.com</b> create an app (type <b>Business</b>) with the Facebook account that manages the Page.')
+    + step(2, 'In <b>Graph API Explorer</b> pick your app, choose <b>Get Page Access Token</b>, tick <code>pages_messaging</code>, <code>pages_read_engagement</code>, <code>pages_manage_metadata</code>, select the Appetina Page and generate. That account needs the Page\'s <b>Messaging</b> task.')
+    + step(3, 'Turn it into a long-lived Page token (Meta\'s "extend token" step, then <code>GET /me/accounts</code>). Copy the Page <b>id</b> and its <b>access_token</b>.')
+    + step(4, 'In Apps Script open <b>Project Settings → Script properties</b> and add <code>FB_PAGE_ID</code> and <code>FB_PAGE_TOKEN</code>. The token stays there only, never in the sheet or the web pages.')
+    + step(5, 'Optional: in the Apps Script editor run <code>fbInstallTrigger</code> once to sync every 15 minutes by itself.')
+    + '</ol><div style="margin-top:0.4rem;"><button class="refresh-btn" onclick="fbRefresh(true,false)">🔄 Check again</button></div></div>';
+}
+
+async function fbRefresh(doSync, full) {
+  if (_fb.busy) return; _fb.busy = true;
+  const stEl = fbEl('fbStatus'); if (!stEl) { _fb.busy = false; return; }
+  stEl.innerHTML = '<span style="color:var(--muted);">' + (doSync ? 'Syncing with Facebook…' : 'Loading…') + '</span>';
+  try {
+    const st = await apFetch(fbUrl('fbStatus')); _fb.status = st;
+    if (!st || !st.success) { _fb.err = backendHint((st && st.error) || 'Could not reach the server.'); fbRenderStatus(); _fb.busy = false; return; }
+    if (!st.configured) { fbEl('fbSetup').innerHTML = fbSetupHtml(st); fbEl('fbList').innerHTML = ''; fbEl('fbSummary').innerHTML = ''; fbEl('fbBar').style.display = 'none'; stEl.innerHTML = '<span style="color:#ffb74d;">Facebook is not connected yet.</span>'; _fb.busy = false; return; }
+    fbEl('fbSetup').innerHTML = ''; _fb.err = ''; _fb.note = '';
+    if (doSync) {
+      const s = await apFetch(fbUrl('fbSync', full ? { full: '1' } : {}), undefined, 1);
+      if (s && s.success) _fb.note = s.added ? '✓ ' + s.added + ' new booking message' + (s.added === 1 ? '' : 's') + ' found' : '✓ Up to date';
+      else _fb.err = (s && s.error) || 'Sync failed.';
+    }
+    const inbox = await apFetch(fbUrl('fbInbox'));
+    if (inbox && inbox.success) _fb.msgs = inbox.messages || []; else _fb.err = _fb.err || (inbox && inbox.error) || 'Could not load the inbox.';
+    const st2 = await apFetch(fbUrl('fbStatus')); if (st2 && st2.success) _fb.status = st2;
+    await nbLoadCfg();
+    if (!allBookings || !allBookings.length) { try { await loadBookings(); } catch (e) {} }
+  } catch (e) { _fb.err = 'Could not reach the server. Please try again.'; }
+  _fb.busy = false; fbRenderStatus(); fbRender();
+}
+function fbRenderStatus() {
+  const el = fbEl('fbStatus'), st = _fb.status; if (!el) return;
+  let h = '';
+  if (st && st.configured) h += '<span style="color:#66bb6a;">● Connected</span> to <b>' + escapeHtml(st.pageName || 'your Page') + '</b> · last sync ' + fbAgo(st.lastSync) + ' · auto-sync ' + (st.autoSync ? '<span style="color:#66bb6a;">ON</span> (every 15 min)' : '<span style="color:#ffb74d;">OFF</span> (run <code>fbInstallTrigger</code> in Apps Script)');
+  if (_fb.note) h += ' · <span style="color:#66bb6a;">' + escapeHtml(_fb.note) + '</span>';
+  if (_fb.err) h += '<div style="color:#ff8a80;margin-top:0.25rem;">⚠ ' + escapeHtml(_fb.err) + '</div>';
+  h += '<div style="margin-top:0.4rem;display:flex;gap:0.4rem;flex-wrap:wrap;"><button class="refresh-btn" onclick="fbRefresh(true,false)">🔄 Sync now</button><button class="refresh-btn" onclick="if(confirm(\'Rescan all recent Facebook chats? Messages already stored are not duplicated.\'))fbRefresh(true,true)">Full rescan</button></div>';
+  el.innerHTML = h;
+}
+
+function fbRenderRules() {
+  const R = _fb.rules, box = fbEl('fbRules'); if (!box) return;
+  const sel = k => '<select class="entry-input" style="width:auto;padding:0.35rem 0.5rem;font-size:0.8rem;" onchange="fbRuleChanged()" id="fbm_' + k + '">' + [['must', 'Must match'], ['optional', 'Optional'], ['ignore', 'Ignore']].map(o => '<option value="' + o[0] + '"' + (R.modes[k] === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>';
+  box.innerHTML = '<div style="font-size:0.76rem;color:var(--muted);margin-bottom:0.5rem;">Two messages count as the <b>same booking</b> when every <b>Must match</b> field is the same and at least <b>N</b> of the <b>Optional</b> fields are the same. The newest message of each group is used.</div>'
+    + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:0.4rem 1rem;">'
+    + FB_FIELDS.map(f => '<div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;"><span style="font-size:0.82rem;">' + f.label + '</span>' + sel(f.key) + '</div>').join('') + '</div>'
+    + '<div style="display:flex;gap:1rem;flex-wrap:wrap;align-items:center;margin-top:0.6rem;font-size:0.8rem;">'
+    + '<label>At least <input id="fbOptMin" type="number" min="1" max="6" value="' + R.optMin + '" style="width:3.2rem;" class="entry-input" onchange="fbRuleChanged()"/> Optional field(s) must match</label>'
+    + '<label style="display:flex;gap:0.3rem;align-items:center;"><input type="checkbox" id="fbNameSim" ' + (R.nameSimilar ? 'checked' : '') + ' onchange="fbRuleChanged()"/> Similar names count (typos, extra surname)</label>'
+    + '<label>Only last <input id="fbDays" type="number" min="0" max="365" value="' + R.days + '" style="width:4rem;" class="entry-input" onchange="fbRuleChanged()"/> days (0 = all)</label>'
+    + '<label style="display:flex;gap:0.3rem;align-items:center;"><input type="checkbox" id="fbHideImp" ' + (R.hideImported ? 'checked' : '') + ' onchange="fbRuleChanged()"/> Hide messages already imported</label>'
+    + '<button class="refresh-btn" onclick="_fb.rules=fbDefaultRules();fbSaveRules();fbRenderRules();fbRender();">Reset to default</button></div>';
+}
+function fbRuleChanged() {
+  const R = _fb.rules; FB_FIELDS.forEach(f => { const e = fbEl('fbm_' + f.key); if (e) R.modes[f.key] = e.value; });
+  R.optMin = Math.max(1, parseInt(fbEl('fbOptMin').value, 10) || 1); R.nameSimilar = fbEl('fbNameSim').checked; R.days = Math.max(0, parseInt(fbEl('fbDays').value, 10) || 0); R.hideImported = fbEl('fbHideImp').checked;
+  fbSaveRules(); fbRender();
+}
+
+function fbBadge(row) {
+  if (row.status === 'saved') return '<span style="background:#1565c0;color:#fff;border-radius:99px;padding:0.1rem 0.55rem;font-size:0.7rem;">Already saved ' + escapeHtml(row.saved[0]['Booking Ref'] || '') + '</span>';
+  if (row.status === 'incomplete') return '<span style="background:#ef6c00;color:#fff;border-radius:99px;padding:0.1rem 0.55rem;font-size:0.7rem;">Incomplete</span>';
+  return '<span style="background:#2e7d32;color:#fff;border-radius:99px;padding:0.1rem 0.55rem;font-size:0.7rem;">NEW</span>';
+}
+function fbRender() {
+  const list = fbEl('fbList'), sum = fbEl('fbSummary'), bar = fbEl('fbBar'); if (!list) return;
+  const menus = (_nb.cfg && _nb.cfg.menus) || null;
+  const res = _fb.result = fbAnalyze(_fb.msgs, allBookings || [], menus, _fb.rules);
+  const cnt = s => res.rows.filter(r => r.status === s).length;
+  sum.innerHTML = res.rows.length
+    ? '<b>' + res.messageCount + '</b> booking message' + (res.messageCount === 1 ? '' : 's') + ' → <b>' + res.rows.length + '</b> unique request' + (res.rows.length === 1 ? '' : 's') + (res.folded ? ' · <span style="color:#ffb74d;">' + res.folded + ' duplicate' + (res.folded === 1 ? '' : 's') + ' folded (latest kept)</span>' : '') + ' · <span style="color:#66bb6a;">' + cnt('new') + ' new</span> · <span style="color:#6ea8ff;">' + cnt('saved') + ' already saved</span>' + (cnt('incomplete') ? ' · <span style="color:#ffb74d;">' + cnt('incomplete') + ' incomplete</span>' : '')
+    : '<span style="color:var(--muted);">No booking messages to show. (Only messages that look like a filled-in booking form are kept.)</span>';
+  list.innerHTML = res.rows.map((row, i) => {
+    const L = row.latest, F = L.p.fields, eligible = row.status === 'new';
+    if (eligible && _fb.sel[row.key] === undefined) _fb.sel[row.key] = L.clean;
+    const ref = row.saved[0] && row.saved[0]['Booking Ref'];
+    return '<div style="background:var(--card);border:1px solid var(--border2);border-radius:10px;padding:0.65rem 0.8rem;margin-bottom:0.5rem;">'
+      + '<div style="display:flex;gap:0.6rem;align-items:flex-start;">' + (eligible ? '<input type="checkbox" style="margin-top:0.25rem;" ' + (_fb.sel[row.key] ? 'checked' : '') + ' onchange="_fb.sel[\'' + row.key + '\']=this.checked;fbRenderBar()"/>' : '<span style="width:1rem;"></span>')
+      + '<div style="flex:1;min-width:0;"><div style="font-weight:600;">' + escapeHtml(F.client || '(no name)') + ' · ' + escapeHtml(F.dateKey || F.date || '?') + ' ' + escapeHtml(F.timeKey || '') + ' · ' + (F.paxN || '?') + ' pax &nbsp;' + fbBadge(row) + '</div>'
+      + '<div style="font-size:0.78rem;color:var(--muted);">' + escapeHtml(F.venue || 'no venue') + ' · 📞 ' + escapeHtml(F.contact || 'no contact') + ' · ' + escapeHtml(F.occasion || '') + '</div>'
+      + '<div style="font-size:0.74rem;color:var(--muted);margin-top:0.15rem;">Latest message ' + escapeHtml(fbWhen(L.msg.time)) + ' from ' + escapeHtml(L.msg.sender || 'Facebook user') + (row.all.length > 1 ? ' · <b style="color:#ffb74d;">' + row.all.length + ' messages from this client, latest used</b>' : '') + '</div>'
+      + (row.status === 'incomplete' ? '<div style="font-size:0.76rem;color:#ffb74d;margin-top:0.2rem;">Missing: ' + escapeHtml(L.missing.join(', ')) + '. Open it in the form to fill the gaps.</div>' : '')
+      + (row.status === 'saved' ? '<div style="font-size:0.78rem;color:#6ea8ff;margin-top:0.25rem;">Matches saved booking ' + escapeHtml(ref) + ' (' + escapeHtml(row.saved[0]['Status'] || '') + ')' + (row.diffSaved.length ? '. <b style="color:#ffb74d;">The latest message changes: ' + escapeHtml(row.diffSaved.join('; ')) + '</b>' : '. Same details.') + '</div>' : '')
+      + (L.p.warnings.length && row.status !== 'saved' ? '<div style="font-size:0.74rem;color:#ffb74d;margin-top:0.2rem;">⚠ ' + escapeHtml(L.p.warnings.slice(0, 2).join(' ')) + (L.p.warnings.length > 2 ? ' (+' + (L.p.warnings.length - 2) + ' more)' : '') + '</div>' : '')
+      + (row.older.length ? '<details style="margin-top:0.3rem;font-size:0.76rem;"><summary style="cursor:pointer;color:var(--muted);">Earlier version' + (row.older.length === 1 ? '' : 's') + ' (' + row.older.length + ', not used)</summary>' + row.diffOlder.map(d => '<div style="margin:0.2rem 0 0 0.8rem;color:var(--muted);">' + escapeHtml(fbWhen(d.entry.msg.time)) + ' · ' + (d.diff.length ? escapeHtml(d.diff.join('; ')) + ' (latest differs)' : 'same details as the latest') + '</div>').join('') + '</details>' : '')
+      + '<div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-top:0.5rem;">'
+      + (row.status !== 'saved' ? '<button class="refresh-btn" style="background:var(--gold);color:#1a1209;border-color:var(--gold);font-weight:600;" onclick="fbOpenForm(' + i + ')">✏️ Open in form</button>' : '<button class="refresh-btn" onclick="fbOpenSaved(' + i + ')">Open booking</button><button class="refresh-btn" onclick="fbMarkRow(' + i + ',false)">✓ Done (hide)</button>')
+      + '<button class="refresh-btn" onclick="fbMarkRow(' + i + ',true)">🚫 Ignore</button></div></div></div></div>';
+  }).join('');
+  fbRenderBar();
+}
+function fbSelectedRows() { return (_fb.result ? _fb.result.rows : []).filter(r => r.status === 'new' && _fb.sel[r.key]); }
+function fbRenderBar() {
+  const bar = fbEl('fbBar'); if (!bar) return; const rows = _fb.result ? _fb.result.rows : [], elig = rows.filter(r => r.status === 'new');
+  if (!elig.length) { bar.style.display = 'none'; return; }
+  const n = fbSelectedRows().length; bar.style.display = 'flex';
+  bar.innerHTML = '<button class="refresh-btn" onclick="fbSelectAll(true)">Select all new</button><button class="refresh-btn" onclick="fbSelectAll(false)">Clear</button><span style="flex:1;font-size:0.78rem;color:var(--muted);">' + n + ' selected. Created as NEW with the standard price. Use <b>Open in form</b> to change anything.</span>'
+    + '<button class="refresh-btn" style="background:#2e7d32;color:#fff;border-color:#2e7d32;font-weight:600;" ' + (n ? '' : 'disabled') + ' onclick="fbBulkCreate()">💾 Create ' + n + ' booking' + (n === 1 ? '' : 's') + '</button>';
+}
+function fbSelectAll(v) { (_fb.result ? _fb.result.rows : []).forEach(r => { if (r.status === 'new') _fb.sel[r.key] = v; }); fbRender(); }
+function fbOpenForm(i) { const row = _fb.result.rows[i]; if (!row) return; nbOpen(row.latest.msg.text, { msgIds: row.all.map(e => e.msg.id) }); }
+function fbOpenSaved(i) { const row = _fb.result.rows[i]; if (!row || !row.saved[0]) return; const ref = row.saved[0]['Booking Ref']; fbClose(); openModalByRef(ref); }
+async function fbMarkRow(i, ignore) {
+  const row = _fb.result.rows[i]; if (!row) return; const ids = row.all.map(e => e.msg.id);
+  if (ignore && !confirm('Ignore this request' + (ids.length > 1 ? ' and its ' + (ids.length - 1) + ' earlier version(s)' : '') + '? It will be hidden from this list.')) return;
+  try {
+    const j = await apFetch(fbUrl('fbMark', ignore ? { ids: JSON.stringify(ids), ignore: '1' } : { ids: JSON.stringify(ids), ref: (row.saved[0] && row.saved[0]['Booking Ref']) || 'done' }));
+    if (j && j.success) { _fb.msgs.forEach(m => { if (ids.indexOf(m.id) >= 0) { if (ignore) m.ignored = true; else m.imported = (row.saved[0] && row.saved[0]['Booking Ref']) || 'done'; } }); fbRender(); showToast(ignore ? 'Ignored' : 'Marked as done', 'gold'); }
+    else showToast(backendHint((j && j.error) || 'Could not update'), 'red');
+  } catch (e) { showToast('Could not reach the server', 'red'); }
+}
+async function fbBulkCreate() {
+  if (_fb.busy) return; const rows = fbSelectedRows(); if (!rows.length) return;
+  if (!confirm('Create ' + rows.length + ' booking' + (rows.length === 1 ? '' : 's') + ' as NEW?\n\n' + rows.map(r => '• ' + r.latest.p.fields.client + ' — ' + r.latest.p.fields.dateKey).join('\n') + '\n\nThe latest message of each client is used.')) return;
+  _fb.busy = true; const cfg = await nbLoadCfg(); let made = 0; const problems = [];
+  for (let k = 0; k < rows.length; k++) {
+    const row = rows[k], p = row.latest.p;
+    const ref = _fb.refs[row.key] || (_fb.refs[row.key] = 'APT-' + Date.now().toString(36).toUpperCase().slice(-5) + k.toString(36).toUpperCase());
+    try {
+      const j = await apFetch(fbUrl('adminNewBooking', { data: JSON.stringify(nbBuildPayload(p, cfg, ref)), override: '0', status: 'NEW' }), undefined, 2);
+      if (j && j.success) {
+        made++; const realRef = j.ref || ref;
+        try { await apFetch(fbUrl('fbMark', { ids: JSON.stringify(row.all.map(e => e.msg.id)), ref: realRef })); } catch (e) {}
+        row.all.forEach(e => { e.msg.imported = realRef; });
+      } else if (j && j.fullyBooked) problems.push(p.fields.client + ': that date is ' + (j.blocked ? 'blocked' : 'fully booked') + ' (use Open in form to override)');
+      else problems.push(p.fields.client + ': ' + backendHint((j && j.error) || 'could not save'));
+    } catch (e) { problems.push(p.fields.client + ': could not reach the server (not saved)'); }
+  }
+  _fb.busy = false;
+  try { await loadBookings(); } catch (e) {}
+  fbRender();
+  showToast('✅ Created ' + made + ' booking' + (made === 1 ? '' : 's') + (problems.length ? ' · ' + problems.length + ' need attention' : ''), problems.length ? 'gold' : 'green');
+  if (problems.length) { _fb.err = problems.join(' | '); fbRenderStatus(); }
+}
+/* FB-UI-END */
+
+/* REP-CORE-START */
+// ── Planning & summary reports (pure functions; shared by the admin page and the email digest) ──
+var REP_BIG_DAY_PAX = 150;
+function repNum(v) { var n = parseFloat(String(v == null ? '' : v).replace(/[^0-9.\-]/g, '')); return isFinite(n) ? n : 0; }
+function repPad(n) { return (n < 10 ? '0' : '') + n; }
+function repISO(ms) { var d = new Date(ms); return d.getUTCFullYear() + '-' + repPad(d.getUTCMonth() + 1) + '-' + repPad(d.getUTCDate()); }
+function repMs(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || '')); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : NaN; }
+function repAdd(iso, days) { return repISO(repMs(iso) + days * 86400000); }
+function repDow(iso) { return new Date(repMs(iso)).getUTCDay(); }                 // 0 = Sunday
+function repMonday(iso) { var d = repDow(iso); return repAdd(iso, d === 0 ? -6 : 1 - d); }
+function repMonthStart(iso) { return iso.slice(0, 8) + '01'; }
+function repMonthEnd(iso) { var y = +iso.slice(0, 4), m = +iso.slice(5, 7); return repISO(Date.UTC(y, m, 0)); }
+function repDayName(iso) { return ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][repDow(iso)]; }
+function repMonthName(iso) { return ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][+iso.slice(5, 7) - 1] + ' ' + iso.slice(0, 4); }
+function repDateKey(v) {
+  if (!v) return '';
+  var s = String(v).trim(), m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s); if (m) return m[1] + '-' + m[2] + '-' + m[3];
+  m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s); if (m) return m[3] + '-' + repPad(+m[1]) + '-' + repPad(+m[2]);
+  var d = new Date(s); return isNaN(d) ? '' : d.getFullYear() + '-' + repPad(d.getMonth() + 1) + '-' + repPad(d.getDate());
+}
+function repTime(v) {
+  var s = String(v || '').trim(), m = /^(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\.?$/i.exec(s);
+  if (m) { var h = +m[1] % 12 + (m[3].toLowerCase() === 'p' ? 12 : 0); return repPad(h) + ':' + (m[2] || '00'); }
+  m = /^(\d{1,2}):(\d{2})/.exec(s); if (m) return repPad(+m[1]) + ':' + m[2];
+  return '';
+}
+function repClock(t) { if (!t) return 'time TBC'; var h = +t.slice(0, 2), x = h >= 12 ? 'PM' : 'AM'; return ((h % 12) || 12) + ':' + t.slice(3) + ' ' + x; }
+function repPeso(n) { return '\u20b1' + Math.round(n || 0).toLocaleString('en-US'); }
+function repRecvISO(ts, tz) {          // when the booking was received (Manila date)
+  if (!ts) return '';
+  var s = String(ts).trim(), m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s); if (m) return m[3] + '-' + repPad(+m[1]) + '-' + repPad(+m[2]);
+  m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  if (m && /T.*(Z|[+-]\d{2}:?\d{2})$/.test(s)) { var z = new Date(s); if (!isNaN(z)) return repISO(z.getTime() + 8 * 3600000); }
+  if (m) return m[1] + '-' + m[2] + '-' + m[3];
+  var d = new Date(s); return isNaN(d) ? '' : d.getFullYear() + '-' + repPad(d.getMonth() + 1) + '-' + repPad(d.getDate());
+}
+function repDishes(b) {
+  var out = [], cats = [['Beef', 'Beef'], ['Fish', 'Fish'], ['Chicken', 'Chicken'], ['Veggie', 'Veggie'], ['Pasta', 'Pasta'], ['Desserts', 'Dessert'], ['Drinks', 'Drinks']];
+  cats.forEach(function (c) { String(b[c[0]] || '').split(/\s*[,;\n|]\s*/).forEach(function (n) { n = n.trim(); if (n && !/^(none|n\/a|-)$/i.test(n)) out.push({ cat: c[1], name: n }); }); });
+  var ao = b['Addon Orders']; if (ao) { try { var arr = typeof ao === 'string' ? JSON.parse(ao) : ao; (Array.isArray(arr) ? arr : []).forEach(function (a) { var n = String(a.dish || a.name || '').trim(); if (n) out.push({ cat: 'Add-on', name: n }); }); } catch (e) {} }
+  return out;
+}
+function repNorm(b) {
+  var status = String(b['Status'] || 'NEW').trim();
+  return { ref: String(b['Booking Ref'] || ''), status: /^confirmed$/i.test(status) ? 'Confirmed' : /^done$/i.test(status) ? 'Done' : /^cancel/i.test(status) ? 'Cancelled' : 'NEW',
+    client: String(b['Client Name'] || ''), contact: String(b['Contact'] || ''), email: String(b['Email'] || ''), date: repDateKey(b['Event Date']), time: repTime(b['Event Time']),
+    venue: String(b['Venue'] || ''), pax: repNum(b['No. of Pax']), total: repNum(b['Total (\u20b1)'] != null ? b['Total (\u20b1)'] : b['Total']), down: repNum(b['Downpayment (\u20b1)'] != null ? b['Downpayment (\u20b1)'] : b['Downpayment']),
+    balance: repNum(b['Balance (\u20b1)'] != null ? b['Balance (\u20b1)'] : b['Balance']), pkg: String(b['Package'] || ''), type: String(b['Event Type'] || 'Other') || 'Other', occasion: String(b['Occasion'] || ''),
+    motif: String(b['Color Motif'] || ''), notes: String(b['Special Notes'] || ''), received: repRecvISO(b['Timestamp']), dishes: repDishes(b) };
+}
+function repSum(list) {
+  var live = list.filter(function (e) { return e.status === 'Confirmed' || e.status === 'Done'; }), pend = list.filter(function (e) { return e.status === 'NEW'; });
+  var value = 0, coll = 0, bal = 0, pax = 0; live.forEach(function (e) { value += e.total; var c = Math.max(0, Math.min(e.total, e.total - e.balance)); coll += c; bal += Math.max(0, e.balance); pax += e.pax; });
+  var ppax = 0, pval = 0; pend.forEach(function (e) { ppax += e.pax; pval += e.total; });
+  return { events: live.length, pax: pax, value: value, collected: coll, balance: bal, pending: pend.length, pendingPax: ppax, pendingValue: pval };
+}
+function repInRange(e, from, to) { return e.date && e.date >= from && e.date <= to && e.status !== 'Cancelled'; }
+function repByType(list) { var m = {}; list.forEach(function (e) { if (e.status === 'Confirmed' || e.status === 'Done') { var k = e.type || 'Other'; m[k] = m[k] || { type: k, events: 0, value: 0 }; m[k].events++; m[k].value += e.total; } }); return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return b.events - a.events || b.value - a.value; }); }
+function repOverlap(a, b) { if (!a.time || !b.time) return false; var x = +a.time.slice(0, 2) * 60 + +a.time.slice(3), y = +b.time.slice(0, 2) * 60 + +b.time.slice(3); return Math.abs(x - y) < 300; }
+
+// Planning view for a date range: schedule, totals, what needs attention, kitchen prep
+function repPlan(all, from, to, today) {
+  var list = all.filter(function (e) { return repInRange(e, from, to); }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.time || '99') < (b.time || '99') ? -1 : 1; });
+  var days = [], d = from; while (d <= to) { days.push({ date: d, dow: repDayName(d), events: list.filter(function (e) { return e.date === d; }) }); d = repAdd(d, 1); }
+  var attention = [], horizon = repAdd(today, 14);
+  list.forEach(function (e) {
+    var soon = e.date <= horizon, who = (e.client || e.ref) + ' (' + e.date.slice(5) + ')';
+    if (e.status === 'NEW' && soon) attention.push({ level: 'high', ref: e.ref, text: 'Not confirmed yet: ' + who + '. Confirm or release the date.' });
+    if (e.status === 'Confirmed' && e.balance > 0 && e.date <= repAdd(today, 7)) attention.push({ level: 'high', ref: e.ref, text: 'Balance ' + repPeso(e.balance) + ' unpaid: ' + who + '.' });
+    var miss = []; if (!e.time) miss.push('time'); if (!e.venue) miss.push('venue'); if (String(e.contact).replace(/\D/g, '').length < 10) miss.push('contact number'); if (!e.pax) miss.push('guest count');
+    if (miss.length && soon) attention.push({ level: 'med', ref: e.ref, text: 'Missing ' + miss.join(', ') + ': ' + who + '.' });
+    if (e.status !== 'Cancelled' && e.dishes.length === 0 && soon && e.status === 'Confirmed') attention.push({ level: 'med', ref: e.ref, text: 'No menu recorded: ' + who + '.' });
+  });
+  days.forEach(function (dy) {
+    var ev = dy.events; if (ev.length > 1) {
+      var clash = false; for (var i = 0; i < ev.length; i++) for (var j = i + 1; j < ev.length; j++) if (repOverlap(ev[i], ev[j])) clash = true;
+      attention.push({ level: clash ? 'high' : 'med', ref: '', text: dy.dow + ' ' + dy.date.slice(5) + ': ' + ev.length + ' events' + (clash ? ' within 5 hours of each other. Check staff, vehicles and kitchen.' : '. Plan staff for both.') });
+    }
+    var px = 0; ev.forEach(function (e) { px += e.pax; }); if (px >= REP_BIG_DAY_PAX) attention.push({ level: 'med', ref: '', text: dy.dow + ' ' + dy.date.slice(5) + ' is a big day: ' + px + ' guests in total.' });
+  });
+  var order = { high: 0, med: 1 }; attention.sort(function (a, b) { return order[a.level] - order[b.level]; });
+  var prep = {}; list.forEach(function (e) { if (e.status !== 'Confirmed' && e.status !== 'Done') return; var seen = {}; e.dishes.forEach(function (x) { var k = x.name.toLowerCase(); if (seen[k]) return; seen[k] = 1; prep[k] = prep[k] || { dish: x.name, cat: x.cat, events: 0, pax: 0 }; prep[k].events++; prep[k].pax += e.pax; }); });
+  var prepList = Object.keys(prep).map(function (k) { return prep[k]; }).sort(function (a, b) { return b.pax - a.pax || (a.dish < b.dish ? -1 : 1); });
+  return { from: from, to: to, days: days, events: list, totals: repSum(list), attention: attention, prep: prepList };
+}
+function repPeriodStats(all, from, to) {
+  var held = all.filter(function (e) { return repInRange(e, from, to); }), s = repSum(held);
+  var rec = all.filter(function (e) { return e.received && e.received >= from && e.received <= to; }), recLive = rec.filter(function (e) { return e.status !== 'Cancelled'; });
+  var cancelled = all.filter(function (e) { return e.status === 'Cancelled' && e.date >= from && e.date <= to; }).length;
+  var rv = 0; recLive.forEach(function (e) { rv += e.total; });
+  return { from: from, to: to, held: s, byType: repByType(held), avgPax: s.events ? Math.round(s.pax / s.events) : 0, received: { count: recLive.length, value: rv }, cancelled: cancelled };
+}
+function repDelta(cur, prev) { if (!prev) return cur ? null : 0; return Math.round((cur - prev) / prev * 100); }
+function repBuild(rows, todayISO) {
+  var all = rows.map(repNorm).filter(function (e) { return e.ref || e.date; }), today = todayISO;
+  var monThis = repMonday(today), monNext = repAdd(monThis, 7), sunNext = repAdd(monNext, 6), monLast = repAdd(monThis, -7), sunLast = repAdd(monThis, -1), monPrior = repAdd(monThis, -14), sunPrior = repAdd(monThis, -8);
+  var thisWeek = repPlan(all, today, repAdd(monThis, 6), today), nextWeek = repPlan(all, monNext, sunNext, today);
+  var lw = repPeriodStats(all, monLast, sunLast), pw = repPeriodStats(all, monPrior, sunPrior);
+  lw.vs = { events: repDelta(lw.held.events, pw.held.events), value: repDelta(lw.held.value, pw.held.value), received: repDelta(lw.received.count, pw.received.count) };
+  var mFrom = repMonthStart(today), mTo = repMonthEnd(today), mSoFar = repPeriodStats(all, mFrom, today), mAll = repPeriodStats(all, mFrom, mTo);
+  var pmEnd = repAdd(mFrom, -1), pmFrom = repMonthStart(pmEnd), pm = repPeriodStats(all, pmFrom, pmEnd);
+  var elapsed = +today.slice(8), total = +mTo.slice(8);
+  var month = { label: repMonthName(today), from: mFrom, to: mTo, today: today, dayOf: elapsed, daysInMonth: total, soFar: mSoFar, full: mAll, received: mAll.received, cancelled: mAll.cancelled,
+    remaining: repSum(all.filter(function (e) { return repInRange(e, repAdd(today, 1), mTo); })), byType: mAll.byType,
+    pending: all.filter(function (e) { return e.status === 'NEW' && e.date >= mFrom && e.date <= mTo; }).length,
+    prev: { label: repMonthName(pmFrom), held: pm.held, events: pm.held.events, value: pm.held.value }, vs: { events: repDelta(mAll.held.events, pm.held.events), value: repDelta(mAll.held.value, pm.held.value) } };
+  var outlook = []; for (var w = 1; w <= 8; w++) { var f = repAdd(monThis, 7 * w), t = repAdd(f, 6), sm = repSum(all.filter(function (e) { return repInRange(e, f, t); })); outlook.push({ from: f, to: t, label: f.slice(5) + ' to ' + t.slice(5), events: sm.events, pax: sm.pax, value: sm.value, pending: sm.pending }); }
+  var pipeline = all.filter(function (e) { return e.status === 'NEW' && e.date >= today; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; }).map(function (e) { return { ref: e.ref, client: e.client, date: e.date, pax: e.pax, value: e.total, contact: e.contact, daysAway: Math.round((repMs(e.date) - repMs(today)) / 86400000), receivedDaysAgo: e.received ? Math.round((repMs(today) - repMs(e.received)) / 86400000) : null }; });
+  var coll = all.filter(function (e) { return e.status === 'Confirmed' && e.balance > 0 && e.date >= today && e.date <= repAdd(today, 30); }).sort(function (a, b) { return a.date < b.date ? -1 : 1; }).map(function (e) { return { ref: e.ref, client: e.client, date: e.date, balance: e.balance, contact: e.contact }; });
+  var overdue = all.filter(function (e) { return (e.status === 'Confirmed') && e.balance > 0 && e.date < today; }).map(function (e) { return { ref: e.ref, client: e.client, date: e.date, balance: e.balance, contact: e.contact }; });
+  var cb = 0; coll.forEach(function (c) { cb += c.balance; }); var ob = 0; overdue.forEach(function (c) { ob += c.balance; });
+  return { success: true, today: today, thisWeek: thisWeek, nextWeek: nextWeek, lastWeek: lw, priorWeek: pw, month: month, outlook: outlook, pipeline: pipeline, collections: { upcoming: coll, upcomingTotal: cb, overdue: overdue, overdueTotal: ob }, counts: { total: all.length } };
+}
+/* REP-CORE-END */
+/* REP-UI-START */
+// ── Reports screen: next week plan, last week, this month (live) ──────────
+let _rep = { R: null, tab: 'next', status: null, statusErr: '', busy: false, timer: null, at: 0, err: '', note: '' };
+const repEl = id => document.getElementById(id);
+function repManilaToday() { return new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10); }
+function repShowTab() { const b = repEl('tabReports'); if (b) b.style.display = roleAtLeast('manager') ? '' : 'none'; }
+function repStatusColor(s) { return s === 'Confirmed' ? '#66bb6a' : s === 'Done' ? '#6ea8ff' : s === 'NEW' ? '#ffb74d' : '#999'; }
+function repBadge(s) { return '<span style="border:1px solid ' + repStatusColor(s) + ';color:' + repStatusColor(s) + ';border-radius:99px;padding:0 0.45rem;font-size:0.68rem;">' + (s === 'NEW' ? 'PENDING' : s) + '</span>'; }
+function repDeltaHtml(n) { if (n == null) return '<span style="color:var(--muted);">new</span>'; if (n === 0) return '<span style="color:var(--muted);">no change</span>'; return '<span style="color:' + (n > 0 ? '#66bb6a' : '#ff8a80') + ';">' + (n > 0 ? '▲ +' : '▼ ') + n + '%</span>'; }
+function repKpi(label, value, sub, color) { return '<div class="exec-kpi" style="' + (color ? 'border-left:4px solid ' + color + ';' : '') + '"><div class="exec-kpi-label">' + label + '</div><div class="exec-kpi-value" style="' + (String(value).length > 9 ? 'font-size:1.25rem;' : '') + '">' + value + '</div>' + (sub ? '<div style="font-size:0.72rem;color:var(--muted);margin-top:0.2rem;">' + sub + '</div>' : '') + '</div>'; }
+function repBox(title, inner, extra) { return '<div style="background:var(--card);border:1px solid var(--border2);border-radius:12px;padding:0.8rem 1rem;margin-bottom:0.9rem;' + (extra || '') + '"><div style="font-family:\'Playfair Display\',serif;color:var(--gold);font-size:1rem;margin-bottom:0.5rem;">' + title + '</div>' + inner + '</div>'; }
+function repRangeLabel(a, b) { const f = i => repDayName(i).slice(0, 3) + ' ' + repMonthName(i).slice(0, 3) + ' ' + (+i.slice(8)); return f(a) + ' to ' + f(b); }
+function repTel(c) { const d = String(c || '').replace(/[^0-9+]/g, ''); return d ? '<a href="tel:' + d + '" style="color:#6ea8ff;text-decoration:none;">' + escapeHtml(c) + '</a>' : '<span style="color:#ff8a80;">no number</span>'; }
+function repOpen(ref) { try { switchTab('bookings'); setTimeout(() => openModalByRef(ref), 250); } catch (e) {} }
+
+function repEventRow(e) {
+  return '<div style="display:flex;gap:0.6rem;align-items:flex-start;padding:0.45rem 0;border-top:1px solid var(--border);">'
+    + '<div style="min-width:4.6rem;font-weight:600;color:var(--gold);font-size:0.82rem;">' + escapeHtml(repClock(e.time)) + '</div>'
+    + '<div style="flex:1;min-width:0;"><div><b>' + escapeHtml(e.client || e.ref) + '</b> ' + repBadge(e.status) + ' <span style="color:var(--muted);font-size:0.78rem;">' + e.pax + ' pax</span></div>'
+    + '<div style="font-size:0.76rem;color:var(--muted);">' + escapeHtml(e.venue || 'venue TBC') + ' · ' + escapeHtml(e.type) + (e.occasion ? ' / ' + escapeHtml(e.occasion) : '') + ' · ' + repTel(e.contact) + '</div>'
+    + (e.balance > 0 ? '<div style="font-size:0.76rem;color:#ff8a80;">Balance ' + repPeso(e.balance) + ' of ' + repPeso(e.total) + '</div>' : (e.status === 'NEW' ? '' : '<div style="font-size:0.76rem;color:#66bb6a;">Fully paid ✓</div>')) + '</div>'
+    + '<button class="refresh-btn" style="padding:0.25rem 0.6rem;" onclick="repOpen(\'' + escapeHtml(e.ref) + '\')">Open</button></div>';
+}
+function repPlanHtml(P, title, R) {
+  const t = P.totals;
+  let h = '<div class="exec-kpi-grid">' + repKpi('Events', t.events, t.pending ? t.pending + ' more unconfirmed' : '', '#66bb6a') + repKpi('Guests', t.pax, '', '#6ea8ff') + repKpi('Booked value', repPeso(t.value), t.pendingValue ? '+ ' + repPeso(t.pendingValue) + ' if pending confirm' : '', 'var(--gold)') + repKpi('Collected', repPeso(t.collected), '', '#66bb6a') + repKpi('Balance due', repPeso(t.balance), '', t.balance ? '#ff8a80' : '#66bb6a') + '</div>';
+  if (P.attention.length) h += repBox('⚠️ Needs your attention (' + P.attention.length + ')', P.attention.map(a => '<div style="padding:0.25rem 0;font-size:0.85rem;' + (a.level === 'high' ? 'color:#ff8a80;' : 'color:#ffb74d;') + '">' + (a.level === 'high' ? '● ' : '○ ') + escapeHtml(a.text) + (a.ref ? ' <a href="#" onclick="repOpen(\'' + escapeHtml(a.ref) + '\');return false;" style="color:#6ea8ff;">open</a>' : '') + '</div>').join(''), 'border-color:#e65100;');
+  else if (t.events || t.pending) h += repBox('✅ Nothing urgent', '<div style="font-size:0.85rem;color:#66bb6a;">No unconfirmed, unpaid or missing details found for this period.</div>');
+  h += repBox('📅 ' + title + ' · day by day', P.days.map(d => '<div style="margin-bottom:0.55rem;"><div style="font-weight:600;font-size:0.88rem;' + (d.date === R.today ? 'color:var(--gold);' : '') + '">' + d.dow + ' ' + repMonthName(d.date).slice(0, 3) + ' ' + (+d.date.slice(8)) + (d.date === R.today ? ' (today)' : '') + (d.events.length ? ' <span style="color:var(--muted);font-weight:400;">· ' + d.events.length + ' event' + (d.events.length === 1 ? '' : 's') + '</span>' : '') + '</div>' + (d.events.length ? d.events.map(repEventRow).join('') : '<div style="font-size:0.78rem;color:var(--muted);padding:0.15rem 0 0 0.2rem;">No events</div>') + '</div>').join(''));
+  if (P.prep.length) h += repBox('🍳 Kitchen prep (confirmed events)', '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:0.82rem;">' + P.prep.slice(0, 25).map(p => '<tr><td style="padding:0.25rem 0.4rem;border-top:1px solid var(--border);">' + escapeHtml(p.dish) + '</td><td style="padding:0.25rem 0.4rem;border-top:1px solid var(--border);color:var(--muted);">' + escapeHtml(p.cat) + '</td><td style="padding:0.25rem 0.4rem;border-top:1px solid var(--border);text-align:right;">' + p.pax + ' pax · ' + p.events + ' event' + (p.events === 1 ? '' : 's') + '</td></tr>').join('') + '</table></div>');
+  return h;
+}
+function repWeekHtml(L, R) {
+  const h = L.held, v = L.vs || {};
+  let o = '<div class="exec-kpi-grid">' + repKpi('Events held', h.events, repDeltaHtml(v.events) + ' vs week before', '#66bb6a') + repKpi('Guests served', h.pax, 'avg ' + L.avgPax + ' per event', '#6ea8ff') + repKpi('Value of events', repPeso(h.value), repDeltaHtml(v.value) + ' vs week before', 'var(--gold)') + repKpi('Collected', repPeso(h.collected), h.balance ? repPeso(h.balance) + ' still unpaid' : 'all paid', h.balance ? '#ff8a80' : '#66bb6a') + repKpi('New bookings received', L.received.count, repPeso(L.received.value) + ' · ' + repDeltaHtml(v.received) + ' vs week before', '#ffb74d') + repKpi('Cancelled', L.cancelled, '', L.cancelled ? '#ff8a80' : '') + '</div>';
+  o += repBox('By event type', L.byType.length ? L.byType.map(t => '<div style="display:flex;justify-content:space-between;padding:0.25rem 0;border-top:1px solid var(--border);font-size:0.85rem;"><span>' + escapeHtml(t.type) + '</span><span>' + t.events + ' event' + (t.events === 1 ? '' : 's') + ' · ' + repPeso(t.value) + '</span></div>').join('') : '<div style="color:var(--muted);font-size:0.85rem;">No events were held.</div>');
+  return o;
+}
+function repBar(n, max, color) { return '<div style="height:10px;border-radius:5px;background:var(--border);overflow:hidden;"><div style="height:100%;width:' + (max ? Math.max(n ? 4 : 0, Math.round(n / max * 100)) : 0) + '%;background:' + color + ';"></div></div>'; }
+function repMonthHtml(M) {
+  const pct = Math.round(M.dayOf / M.daysInMonth * 100), s = M.soFar.held, f = M.full.held, v = M.vs || {};
+  let o = repBox(M.label + ' · day ' + M.dayOf + ' of ' + M.daysInMonth, repBar(M.dayOf, M.daysInMonth, 'var(--gold)') + '<div style="font-size:0.78rem;color:var(--muted);margin-top:0.3rem;">' + pct + '% of the month has passed. ' + M.remaining.events + ' confirmed event' + (M.remaining.events === 1 ? '' : 's') + ' still to come (' + repPeso(M.remaining.value) + ').</div>');
+  o += '<div class="exec-kpi-grid">' + repKpi('Events held so far', s.events, s.pax + ' guests', '#66bb6a') + repKpi('Revenue so far', repPeso(s.value), 'events already held', 'var(--gold)') + repKpi('Booked for the month', repPeso(f.value), f.events + ' events · ' + repDeltaHtml(v.value) + ' vs ' + escapeHtml(M.prev.label), '#6ea8ff') + repKpi('Collected', repPeso(f.collected), 'of ' + repPeso(f.value) + ' booked', '#66bb6a') + repKpi('Still to collect', repPeso(f.balance), '', f.balance ? '#ff8a80' : '#66bb6a') + repKpi('New bookings received', M.received.count, repPeso(M.received.value), '#ffb74d') + repKpi('Pending confirmation', M.pending, 'events this month', M.pending ? '#ffb74d' : '') + repKpi('Cancelled', M.cancelled, '', M.cancelled ? '#ff8a80' : '') + '</div>';
+  o += repBox('Compared with ' + escapeHtml(M.prev.label), '<div style="font-size:0.85rem;">Events: <b>' + f.events + '</b> vs ' + M.prev.events + ' (' + repDeltaHtml(v.events) + ') · Value: <b>' + repPeso(f.value) + '</b> vs ' + repPeso(M.prev.value) + ' (' + repDeltaHtml(v.value) + ')</div><div style="font-size:0.72rem;color:var(--muted);margin-top:0.3rem;">Whole month against whole month, so this month will look low until it is finished.</div>');
+  o += repBox('By event type', M.byType.length ? M.byType.map(t => '<div style="display:flex;justify-content:space-between;padding:0.25rem 0;border-top:1px solid var(--border);font-size:0.85rem;"><span>' + escapeHtml(t.type) + '</span><span>' + t.events + ' · ' + repPeso(t.value) + '</span></div>').join('') : '<div style="color:var(--muted);font-size:0.85rem;">No events yet.</div>');
+  return o;
+}
+function repPlanningHtml(R) {
+  const mx = Math.max.apply(null, R.outlook.map(w => w.events).concat([1]));
+  let o = repBox('📈 Next 8 weeks', R.outlook.map((w, i) => '<div style="display:grid;grid-template-columns:7.5rem 1fr 9rem;gap:0.6rem;align-items:center;padding:0.25rem 0;font-size:0.82rem;"><span>' + (i === 0 ? '<b>Next week</b>' : escapeHtml(w.label)) + '</span>' + repBar(w.events, mx, w.events ? '#66bb6a' : 'var(--border)') + '<span style="text-align:right;">' + w.events + ' ev · ' + w.pax + ' pax' + (w.pending ? ' · <span style="color:#ffb74d;">+' + w.pending + '?</span>' : '') + '</span></div>').join('') + '<div style="font-size:0.72rem;color:var(--muted);margin-top:0.3rem;">Quiet weeks are a good time to promote. “+N?” are pending bookings not yet confirmed.</div>');
+  o += repBox('⏳ Waiting for confirmation (' + R.pipeline.length + ')', R.pipeline.length ? R.pipeline.map(p => '<div style="display:flex;gap:0.6rem;align-items:center;padding:0.3rem 0;border-top:1px solid var(--border);font-size:0.84rem;"><div style="flex:1;"><b>' + escapeHtml(p.client) + '</b> · ' + escapeHtml(p.date) + ' (' + (p.daysAway === 0 ? 'today' : p.daysAway + ' day' + (p.daysAway === 1 ? '' : 's') + ' away') + ') · ' + p.pax + ' pax · ' + repPeso(p.value) + '<br><span style="font-size:0.74rem;color:var(--muted);">' + repTel(p.contact) + (p.receivedDaysAgo != null ? ' · received ' + (p.receivedDaysAgo === 0 ? 'today' : p.receivedDaysAgo + ' day(s) ago') : '') + '</span></div><button class="refresh-btn" style="padding:0.25rem 0.6rem;" onclick="repOpen(\'' + escapeHtml(p.ref) + '\')">Open</button></div>').join('') : '<div style="color:#66bb6a;font-size:0.85rem;">All upcoming bookings are confirmed.</div>');
+  const c = R.collections, line = x => '<div style="display:flex;gap:0.6rem;align-items:center;padding:0.3rem 0;border-top:1px solid var(--border);font-size:0.84rem;"><div style="flex:1;"><b>' + escapeHtml(x.client) + '</b> · ' + escapeHtml(x.date) + ' · <span style="color:#ff8a80;">' + repPeso(x.balance) + '</span><br><span style="font-size:0.74rem;color:var(--muted);">' + repTel(x.contact) + '</span></div><button class="refresh-btn" style="padding:0.25rem 0.6rem;" onclick="repOpen(\'' + escapeHtml(x.ref) + '\')">Open</button></div>';
+  o += repBox('💰 Balances to collect', (c.overdue.length ? '<div style="font-size:0.84rem;color:#ff8a80;font-weight:600;">Overdue from past events: ' + repPeso(c.overdueTotal) + ' (' + c.overdue.length + ')</div>' + c.overdue.map(line).join('') : '') + '<div style="font-size:0.84rem;font-weight:600;margin-top:0.5rem;">Due on events in the next 30 days: ' + repPeso(c.upcomingTotal) + ' (' + c.upcoming.length + ')</div>' + (c.upcoming.length ? c.upcoming.map(line).join('') : '<div style="color:#66bb6a;font-size:0.85rem;">Nothing outstanding.</div>'), c.overdue.length ? 'border-color:#e65100;' : '');
+  return o;
+}
+
+function repPlainText(P, title) {
+  const t = P.totals, L = [title + ' (' + P.from + ' to ' + P.to + ')', t.events + ' events, ' + t.pax + ' guests, ' + repPeso(t.value) + ', balance due ' + repPeso(t.balance) + (t.pending ? ', ' + t.pending + ' unconfirmed' : ''), ''];
+  if (P.attention.length) { L.push('NEEDS ATTENTION'); P.attention.forEach(a => L.push('- ' + a.text)); L.push(''); }
+  P.days.forEach(d => { L.push(d.dow + ' ' + d.date.slice(5)); if (!d.events.length) L.push('  no events'); d.events.forEach(e => L.push('  ' + repClock(e.time) + ' ' + e.client + (e.status === 'NEW' ? ' [PENDING]' : '') + ', ' + e.pax + ' pax, ' + (e.venue || 'venue TBC') + (e.balance > 0 ? ', balance ' + repPeso(e.balance) : '') + ', ' + e.contact)); });
+  return L.join('\n');
+}
+async function repCopy() {
+  if (!_rep.R) return; const P = _rep.tab === 'this' ? _rep.R.thisWeek : _rep.R.nextWeek;
+  try { await navigator.clipboard.writeText(repPlainText(P, _rep.tab === 'this' ? 'Rest of this week' : 'Week ahead')); showToast('Copied. Paste it into Messenger, Viber or email.', 'gold'); } catch (e) { showToast('Could not copy on this device', 'red'); }
+}
+
+// ── automation panel (email digest + Google Calendar) ──
+function repAutoHtml() {
+  const st = _rep.status, owner = roleAtLeast('owner');
+  const sw = (id, label, on, fn, disabled) => '<label style="display:flex;gap:0.5rem;align-items:center;font-size:0.85rem;"><input type="checkbox" id="' + id + '" ' + (on ? 'checked ' : '') + (disabled ? 'disabled ' : '') + 'onchange="' + fn + '"/> ' + label + '</label>';
+  let h = '';
+  if (!st) h = '<div style="font-size:0.82rem;color:#ffb74d;">' + escapeHtml(_rep.statusErr || 'Checking automation…') + '</div><div style="font-size:0.76rem;color:var(--muted);margin-top:0.3rem;">The reports above work without it. The email and calendar need the newest backend script.</div>';
+  else {
+    h = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0.8rem;">'
+      + '<div><div style="font-weight:600;font-size:0.86rem;margin-bottom:0.3rem;">✉️ Weekly email to managers &amp; owners</div>' + sw('repSwDigest', 'Send every Sunday 6 PM (the week ahead + last week + month)', st.digestOn, "repSwitch('digest',this.checked)", !owner)
+      + '<div style="font-size:0.74rem;color:var(--muted);margin:0.25rem 0;">To: ' + escapeHtml(st.recipients || '—') + (owner ? '' : '. Only the owner can change this.') + '</div><button class="refresh-btn" onclick="repSend()">Send it to them now</button></div>'
+      + '<div><div style="font-weight:600;font-size:0.86rem;margin-bottom:0.3rem;">📅 Google Calendar</div>' + sw('repSwCal', 'Add confirmed bookings to my Google Calendar automatically (every 15 min)', st.calendarOn, "repSwitch('calendar',this.checked)", !owner)
+      + sw('repSwInv', 'Invite the managers/owners above (they get a notification)', st.invite, "repSwitch('invite',this.checked)", !owner)
+      + sw('repSwPend', 'Also add unconfirmed bookings, marked PENDING', st.pending, "repSwitch('pending',this.checked)", !owner)
+      + '<div style="font-size:0.74rem;color:var(--muted);margin:0.25rem 0;">' + (st.lastCalSync ? 'Last synced ' + escapeHtml(new Date(st.lastCalSync).toLocaleString('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) : 'Not synced yet') + '. Calendar name: “Appetina Bookings”.</div><button class="refresh-btn" onclick="repCalSync()">Sync to Google Calendar now</button></div></div>';
+  }
+  if (_rep.note) h += '<div style="font-size:0.8rem;margin-top:0.5rem;color:#66bb6a;">' + escapeHtml(_rep.note) + '</div>';
+  if (_rep.err) h += '<div style="font-size:0.8rem;margin-top:0.5rem;color:#ff8a80;">⚠ ' + escapeHtml(_rep.err) + '</div>';
+  return repBox('⚙️ Automatic notifications &amp; calendar', h);
+}
+async function repCall(action, extra) { return apFetch(SCRIPT_URL + '?' + new URLSearchParams(Object.assign({ action, token: sessionToken, ts: Date.now() }, extra || {})).toString()); }
+async function repLoadStatus() {
+  try { const j = await repCall('adminReport'); if (j && j.success) { _rep.status = j.status; _rep.statusErr = ''; } else { _rep.status = null; _rep.statusErr = backendHint((j && j.error) || 'Could not check.'); } } catch (e) { _rep.status = null; _rep.statusErr = 'Could not reach the server.'; }
+}
+async function repSwitch(key, on) {
+  _rep.err = ''; _rep.note = ''; const j = await repCall('adminReportSettings', { [key]: on ? '1' : '0' }).catch(() => null);
+  if (j && j.success) { _rep.status = j.status; _rep.note = key === 'digest' ? (on ? 'Weekly email is ON. The first one goes out this Sunday at 6 PM.' : 'Weekly email is OFF.') : key === 'calendar' ? (on ? 'Calendar sync is ON. Press “Sync now” to add everything right away.' : 'Calendar sync is OFF. Events already added stay in your calendar.') : 'Saved.'; }
+  else { _rep.err = backendHint((j && j.error) || 'Could not save. Please try again.'); await repLoadStatus(); }
+  repRender();
+}
+async function repSend() { _rep.err = ''; _rep.note = 'Sending…'; repRender(); const j = await repCall('adminReportSend').catch(() => null); if (j && j.success) { _rep.note = 'Sent to ' + j.to; _rep.err = ''; } else { _rep.note = ''; _rep.err = backendHint((j && j.error) || 'Could not send.'); } repRender(); }
+async function repCalSync() {
+  _rep.err = ''; _rep.note = 'Syncing with Google Calendar…'; repRender(); const j = await repCall('adminCalSync').catch(() => null);
+  if (j && j.success) { _rep.note = '✓ Calendar updated: ' + j.created + ' added, ' + j.updated + ' changed, ' + j.removed + ' removed, ' + j.unchanged + ' already up to date.' + (j.more ? ' More remain, press Sync again.' : ''); _rep.err = ''; await repLoadStatus(); } else { _rep.note = ''; _rep.err = backendHint((j && j.error) || 'Could not sync.'); }
+  repRender();
+}
+
+// ── page ──
+function repSetTab(t) { _rep.tab = t; try { localStorage.setItem('apRepTab', t); } catch (e) {} repRender(); }
+function repRender() {
+  const root = repEl('reportsView'); if (!root) return; const R = _rep.R;
+  const tabs = [['next', '📅 Next week'], ['this', 'Rest of this week'], ['last', 'Last week'], ['month', 'This month'], ['plan', 'Planning']];
+  let h = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.4rem;flex-wrap:wrap;gap:0.5rem;"><h2 style="font-family:\'Playfair Display\',serif;font-size:1.5rem;color:var(--gold);margin:0;">📑 Reports</h2><div style="display:flex;gap:0.4rem;align-items:center;flex-wrap:wrap;"><span id="repLive" style="font-size:0.74rem;color:var(--muted);">' + (R ? '<span style="color:#66bb6a;">●</span> Live · updated ' + new Date(_rep.at).toLocaleTimeString('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit', second: '2-digit' }) : '') + '</span>' + (_rep.tab === 'next' || _rep.tab === 'this' ? '<button class="refresh-btn" onclick="repCopy()">📋 Copy to share</button>' : '') + '<button class="refresh-btn" onclick="repRefresh(false)">↻ Refresh</button></div></div>';
+  h += '<div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.8rem;">' + tabs.map(t => '<button class="filter-chip-bl' + (_rep.tab === t[0] ? ' active' : '') + '" onclick="repSetTab(\'' + t[0] + '\')">' + t[1] + '</button>').join('') + '</div>';
+  if (!R) h += '<div class="loading-state"><div class="spinner-lg"></div>' + (_rep.busy ? 'Building your report…' : escapeHtml(_rep.err || 'No data yet.')) + '</div>';
+  else {
+    if (_rep.err && !_rep.status && false) h += '';
+    if (_rep.tab === 'next') h += '<div style="font-size:0.85rem;color:var(--muted);margin-bottom:0.6rem;">Week ahead: <b style="color:var(--text);">' + repRangeLabel(R.nextWeek.from, R.nextWeek.to) + '</b>. Cancelled bookings are left out.</div>' + repPlanHtml(R.nextWeek, 'Next week', R);
+    else if (_rep.tab === 'this') h += '<div style="font-size:0.85rem;color:var(--muted);margin-bottom:0.6rem;">From today to the end of this week: <b style="color:var(--text);">' + repRangeLabel(R.thisWeek.from, R.thisWeek.to) + '</b></div>' + repPlanHtml(R.thisWeek, 'Rest of this week', R);
+    else if (_rep.tab === 'last') h += '<div style="font-size:0.85rem;color:var(--muted);margin-bottom:0.6rem;">Last week: <b style="color:var(--text);">' + repRangeLabel(R.lastWeek.from, R.lastWeek.to) + '</b></div>' + repWeekHtml(R.lastWeek, R);
+    else if (_rep.tab === 'month') h += repMonthHtml(R.month);
+    else h += repPlanningHtml(R);
+    h += repAutoHtml();
+  }
+  root.innerHTML = h;
+}
+function repCompute() { _rep.R = repBuild(allBookings || [], repManilaToday()); _rep.at = Date.now(); }
+async function repRefresh(silent) {
+  if (_rep.busy) return; _rep.busy = true; if (!silent && !_rep.R) repRender();
+  try {
+    const j = await fetch(SCRIPT_URL + '?action=list&token=' + encodeURIComponent(sessionToken) + '&ts=' + Date.now()).then(r => r.json());
+    if (j && j.success) { allBookings = j.bookings || []; _rep.err = ''; } else if (!silent || !_rep.R) _rep.err = (j && j.error) || 'Could not load the bookings.';
+  } catch (e) { if (!_rep.R) _rep.err = 'Could not reach the server. Please try again.'; }
+  repCompute(); _rep.busy = false;
+  if (repEl('reportsView') && repEl('reportsView').style.display !== 'none') { repRender(); }
+}
+function repStart() {
+  if (!roleAtLeast('manager')) { showToast('Manager login required', 'red'); switchTab('dashboard'); return; }
+  try { const t = localStorage.getItem('apRepTab'); if (t) _rep.tab = t; } catch (e) {}
+  if (allBookings && allBookings.length) { repCompute(); repRender(); }
+  repRefresh(false); repLoadStatus().then(repRender);
+  repStop(); _rep.timer = setInterval(() => { const v = repEl('reportsView'); if (!v || v.style.display === 'none') { repStop(); return; } if (document.hidden) return; repRefresh(true); }, 30000);
+}
+function repStop() { if (_rep.timer) { clearInterval(_rep.timer); _rep.timer = null; } }
+/* REP-UI-END */
 
 function backendHint(msg) {
   msg = String(msg || '');
