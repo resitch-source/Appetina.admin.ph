@@ -123,8 +123,8 @@ tbody tr:hover{background:rgba(139,69,19,0.08);}
 .open-btn{background:var(--gold);color:#1a0f08;border:none;border-radius:6px;padding:0.35rem 0.85rem;font-size:0.78rem;font-weight:700;font-family:inherit;cursor:pointer;white-space:nowrap;min-height:32px;}
 .open-btn:hover{filter:brightness(1.1);}.open-btn:focus-visible{outline:2px solid var(--gold);outline-offset:2px;}
 .th-open,.td-open{width:1%;white-space:nowrap;}
-#bookingTable tbody tr{cursor:default;}
-#bookingTable tbody tr:active{background:transparent;}
+#bookingTable tbody tr,#clBody tr{cursor:default;}
+#bookingTable tbody tr:active,#clBody tr:active{background:transparent;}
 tbody tr:active{background:rgba(139,69,19,0.18);}
 td{padding:0.7rem 0.9rem;vertical-align:middle;}
 .td-ref{font-family:monospace;font-size:0.78rem;color:var(--gold);font-weight:600;}
@@ -1796,10 +1796,14 @@ body.sb-collapsed .nv-group{margin-bottom:0.5rem;padding-bottom:0.5rem;border-bo
     </div>
     <div class="filter-bar">
       <input class="filter-search" type="text" id="clSearch" placeholder="🔍  Search name, email, phone…" oninput="renderClientsTable()"/>
+      <select class="filter-select" id="clFilter" onchange="renderClientsTable()" title="Filter by sign-in">
+        <option value="">All clients</option><option value="acct">With a sign-in account</option><option value="none">Booking only (no account)</option>
+      </select>
+      <span class="filter-count" id="clCount"></span>
     </div>
     <div class="table-scroll" style="overflow-x:auto;"><table style="width:100%;min-width:720px;">
-      <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Address</th><th>Sign-in</th><th>Bookings</th><th>Total Spend</th><th>Last Event</th><th>Last Login</th></tr></thead>
-      <tbody id="clBody"><tr><td colspan="9" style="text-align:center;color:var(--muted);padding:2rem;">Loading…</td></tr></tbody>
+      <thead><tr><th>Action</th><th>Name</th><th>Email</th><th>Phone</th><th>Address</th><th>Sign-in</th><th>Bookings</th><th>Total Spend</th><th>Last Event</th><th>Last Login</th></tr></thead>
+      <tbody id="clBody"><tr><td colspan="10" style="text-align:center;color:var(--muted);padding:2rem;">Loading…</td></tr></tbody>
     </table></div>
   </div>
 
@@ -7093,7 +7097,7 @@ function calNext()  { calMonth++; if(calMonth > 11){ calMonth=0; calYear++; } re
 let _blocked = {};      // { 'YYYY-MM-DD': 'private reason' }
 let _blkPicked = '';
 
-const EXPECTED_BACKEND_BUILD = '2026-12-18-booking-source';
+const EXPECTED_BACKEND_BUILD = '2026-12-18-client-accounts';
 async function checkBackendBuild() {
   const el = document.getElementById('blkBackend');
   if (!el) return false;
@@ -9282,7 +9286,7 @@ async function loadClientsView() {
     setEl('clSpend', '₱' + Math.round(_clMerged.reduce((s,c)=>s+c.spend,0)).toLocaleString());
     renderClientsTable();
   } catch(e) {
-    document.getElementById('clBody').innerHTML = '<tr><td colspan="9" style="text-align:center;color:#ff6b6b;padding:2rem;">Error: ' + escapeHtml(e.message) + '</td></tr>';
+    document.getElementById('clBody').innerHTML = '<tr><td colspan="10" style="text-align:center;color:#ff6b6b;padding:2rem;">Error: ' + escapeHtml(e.message) + '</td></tr>';
   }
 }
 
@@ -9290,10 +9294,12 @@ const CL_PROVIDER_ICONS = { manual:'✉️ Email', google:'🟢 Google', faceboo
 
 function renderClientsTable() {
   const q = (document.getElementById('clSearch').value||'').toLowerCase();
-  const rows = _clMerged.filter(c => !q || (c.name+' '+c.email+' '+c.phone).toLowerCase().includes(q));
+  const clf = (document.getElementById('clFilter') || {}).value || '';
+  const rows = _clMerged.filter(c => (!q || (c.name+' '+c.email+' '+c.phone).toLowerCase().includes(q)) && (!clf || (clf === 'acct' ? c.registered : !c.registered)));
   document.getElementById('clBody').innerHTML = rows.length ? rows.map(c => {
     const i = _clMerged.indexOf(c);
-    return `<tr onclick="openClientModal(${i})" style="cursor:pointer;">
+    return `<tr>
+      <td class="td-open"><button type="button" class="open-btn" onclick="openClientModal(${i})" aria-label="Manage ${escapeHtml(c.name||'client')}">Manage</button></td>
       <td style="font-weight:600;">${escapeHtml(c.name||'—')}</td>
       <td class="td-muted">${escapeHtml(c.email||'—')}</td>
       <td class="td-muted">${escapeHtml(c.phone||'—')}</td>
@@ -9306,10 +9312,99 @@ function renderClientsTable() {
       <td class="td-muted" style="font-size:0.76rem;">${escapeHtml(c.lastEvent||'—')}</td>
       <td class="td-muted" style="font-size:0.72rem;">${escapeHtml(String(c.lastLogin||'—').split(',')[0])}</td>
     </tr>`; }).join('')
-    : '<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:2rem;">No clients found.</td></tr>';
+    : '<tr><td colspan="10" style="text-align:center;color:var(--muted);padding:2rem;">No clients found.</td></tr>';
+  const cc = document.getElementById('clCount'); if (cc) cc.textContent = rows.length + ' of ' + _clMerged.length + ' clients';
+}
+
+
+// -- CLIENT ACCOUNT MANAGEMENT (reset link, temporary password, details) ----
+let _clOpen = -1;
+function clMsg(text, kind) { const el = document.getElementById('clAcctMsg'); if (!el) return; el.style.color = kind === 'err' ? '#ff6b6b' : kind === 'ok' ? '#7bc47f' : 'var(--muted)'; el.innerHTML = text || ''; }
+function clGenPw() { const a = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789'; let o = ''; const r = new Uint32Array(10); (window.crypto || window.msCrypto).getRandomValues(r); for (let i = 0; i < 10; i++) o += a[r[i] % a.length]; return o; }
+function clAccountHtml(c, i) {
+  const mgr = roleAtLeast('manager'); const btn = (fn, label) => '<button type="button" class="refresh-btn" style="padding:0.4rem 0.7rem;" onclick="' + fn + '">' + label + '</button>';
+  let body;
+  if (c.registered) {
+    const prov = c.provider === 'manual' ? 'Signs in with email and password.' : 'Signs in with ' + escapeHtml(c.provider || 'a social account') + ' and has no password yet. “Set password” lets them sign in with their email too.';
+    body = '<div style="font-size:0.78rem;color:var(--muted);margin-bottom:0.55rem;">' + prov + '</div>'
+      + '<div style="display:flex;gap:0.5rem;flex-wrap:wrap;">' + btn('clSendReset(' + i + ')', '📧 Email reset link')
+      + (mgr ? btn('clCopyLink(' + i + ')', '🔗 Copy reset link') + btn('clShowPw(' + i + ')', '🔑 Set password') + btn('clShowEdit(' + i + ')', '✏️ Edit details') : '') + '</div>';
+  } else if (mgr) {
+    body = '<div style="font-size:0.78rem;color:var(--muted);margin-bottom:0.55rem;">This client has booked but has no sign-in account.</div>' + btn('clShowCreate(' + i + ')', '➕ Create sign-in account');
+  } else { body = '<div style="font-size:0.78rem;color:var(--muted);">This client has booked but has no sign-in account.</div>'; }
+  return '<div id="clAcct" style="border:1px solid var(--border2);border-radius:10px;padding:0.8rem 1rem;margin-bottom:1rem;background:var(--card);">'
+    + '<div style="font-size:0.72rem;color:var(--gold);font-weight:700;margin-bottom:0.45rem;">SIGN-IN ACCOUNT</div>' + body
+    + '<div id="clAcctMsg" role="status" aria-live="polite" style="font-size:0.8rem;margin-top:0.55rem;"></div><div id="clAcctForm"></div></div>';
+}
+async function clCall(action, params, post) {
+  const q = Object.assign({ action: action, token: sessionToken }, params);
+  if (post) { const fd = new FormData(); Object.keys(q).forEach(k => fd.append(k, q[k])); return apFetch(SCRIPT_URL, { method: 'POST', body: fd }); }
+  return apFetch(SCRIPT_URL + '?' + new URLSearchParams(Object.assign({}, q, { ts: Date.now() })).toString());
+}
+function clFail(j, fallback) { clMsg(escapeHtml(backendHint((j && j.error) || fallback)), 'err'); }
+async function clSendReset(i) {
+  const c = _clMerged[i]; if (!c) return; clMsg('Sending…');
+  try { const j = await clCall('adminClientSendReset', { email: c.email }); if (j && j.success) { clMsg('Reset link emailed to <strong>' + escapeHtml(j.email) + '</strong>. It expires in ' + j.expires + '.', 'ok'); showToast('Reset link sent', 'green'); } else clFail(j, 'Could not send the reset link.'); }
+  catch (e) { clFail(null, 'Could not reach the server. Please try again.'); }
+}
+async function clCopyLink(i) {
+  const c = _clMerged[i]; if (!c) return; clMsg('Creating link…');
+  try { const j = await clCall('adminClientResetLink', { email: c.email });
+    if (j && j.success) { let copied = false; try { await navigator.clipboard.writeText(j.link); copied = true; } catch (e) {}
+      document.getElementById('clAcctForm').innerHTML = '<input class="entry-input" id="clLinkBox" readonly value="' + escapeHtml(j.link) + '" onfocus="this.select()" style="width:100%;margin-top:0.4rem;font-size:0.72rem;">';
+      clMsg((copied ? 'Link copied. ' : 'Copy the link below. ') + 'Send it to the client by message. It works once, for ' + j.expires + '.', 'ok'); }
+    else clFail(j, 'Could not create the link.'); }
+  catch (e) { clFail(null, 'Could not reach the server. Please try again.'); }
+}
+function clShowPw(i) {
+  document.getElementById('clAcctForm').innerHTML = '<div style="margin-top:0.6rem;"><label class="entry-label" for="clPw">Temporary password (6 or more characters)</label>'
+    + '<div style="display:flex;gap:0.4rem;flex-wrap:wrap;"><input class="entry-input" id="clPw" type="text" autocomplete="off" value="' + clGenPw() + '" style="flex:1;min-width:10rem;font-family:monospace;">'
+    + '<button type="button" class="refresh-btn" onclick="document.getElementById(\'clPw\').value=clGenPw()">New</button>'
+    + '<button type="button" class="open-btn" onclick="clSavePw(' + i + ')">Save password</button></div>'
+    + '<div style="font-size:0.72rem;color:var(--muted);margin-top:0.3rem;">The old password stops working. Tell the client the new one and ask them to change it after signing in.</div></div>'; clMsg('');
+}
+async function clCopyText(t) { try { await navigator.clipboard.writeText(t); showToast('Copied', 'green'); } catch (e) { showToast('Select the text and copy it', 'gold'); } }
+async function clSavePw(i) {
+  const c = _clMerged[i], pw = (document.getElementById('clPw') || {}).value || ''; if (!c) return;
+  if (pw.length < 6) { clMsg('Password must be at least 6 characters.', 'err'); return; } clMsg('Saving…');
+  try { const j = await clCall('adminClientSetPassword', { email: c.email, password: pw }, true);
+    if (j && j.success) { c.provider = 'manual'; document.getElementById('clAcctForm').innerHTML = '';
+      clMsg('Password set for <strong>' + escapeHtml(j.email) + '</strong>: <code style="user-select:all;">' + escapeHtml(pw) + '</code> <button type="button" class="refresh-btn" style="padding:0.2rem 0.5rem;" data-t="' + escapeHtml(pw) + '" onclick="clCopyText(this.dataset.t)">Copy</button><br>Shown only now. The client can sign in with it straight away.', 'ok'); showToast('Password updated', 'green'); }
+    else clFail(j, 'Could not set the password.'); }
+  catch (e) { clFail(null, 'Could not reach the server. Please try again.'); }
+}
+function clShowEdit(i) {
+  const c = _clMerged[i]; if (!c) return;
+  document.getElementById('clAcctForm').innerHTML = '<div style="margin-top:0.6rem;display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;"><div><label class="entry-label" for="clEdName">Full name</label><input class="entry-input" id="clEdName" value="' + escapeHtml(c.name || '') + '"></div>'
+    + '<div><label class="entry-label" for="clEdPhone">Phone</label><input class="entry-input" id="clEdPhone" value="' + escapeHtml(c.phone || '') + '"></div></div>'
+    + '<button type="button" class="open-btn" style="margin-top:0.5rem;" onclick="clSaveEdit(' + i + ')">Save details</button>'
+    + '<div style="font-size:0.72rem;color:var(--muted);margin-top:0.3rem;">This updates the account and the client list. Past bookings keep the name they were made under.</div>'; clMsg('');
+}
+async function clSaveEdit(i) {
+  const c = _clMerged[i]; if (!c) return; const name = document.getElementById('clEdName').value.trim(), phone = document.getElementById('clEdPhone').value.trim(); clMsg('Saving…');
+  try { const j = await clCall('adminClientUpdate', { email: c.email, name: name, phone: phone });
+    if (j && j.success) { c.name = j.name; c.phone = j.phone; renderClientsTable(); const t = document.getElementById('clDetailTitle'); if (t) t.textContent = '👤 ' + c.name; document.getElementById('clAcctForm').innerHTML = ''; clMsg('Details saved.', 'ok'); showToast('Client updated', 'green'); }
+    else clFail(j, 'Could not save the details.'); }
+  catch (e) { clFail(null, 'Could not reach the server. Please try again.'); }
+}
+function clShowCreate(i) {
+  const c = _clMerged[i]; if (!c) return;
+  document.getElementById('clAcctForm').innerHTML = '<div style="margin-top:0.6rem;display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;"><div><label class="entry-label" for="clCrName">Full name</label><input class="entry-input" id="clCrName" value="' + escapeHtml(c.name || '') + '"></div>'
+    + '<div><label class="entry-label" for="clCrEmail">Email</label><input class="entry-input" id="clCrEmail" type="email" value="' + escapeHtml(c.email || '') + '"></div>'
+    + '<div><label class="entry-label" for="clCrPhone">Phone</label><input class="entry-input" id="clCrPhone" value="' + escapeHtml(c.phone || '') + '"></div>'
+    + '<div><label class="entry-label" for="clCrPw">Temporary password</label><div style="display:flex;gap:0.3rem;"><input class="entry-input" id="clCrPw" type="text" autocomplete="off" value="' + clGenPw() + '" style="font-family:monospace;min-width:0;"><button type="button" class="refresh-btn" onclick="document.getElementById(\'clCrPw\').value=clGenPw()">New</button></div></div></div>'
+    + '<button type="button" class="open-btn" style="margin-top:0.5rem;" onclick="clCreate(' + i + ')">Create account</button>'; clMsg('');
+}
+async function clCreate(i) {
+  const c = _clMerged[i]; if (!c) return; const v = id => document.getElementById(id).value.trim(), pw = document.getElementById('clCrPw').value; clMsg('Creating…');
+  try { const j = await clCall('adminClientCreate', { name: v('clCrName'), email: v('clCrEmail'), phone: v('clCrPhone'), password: pw }, true);
+    if (j && j.success) { showToast('Account created', 'green'); const em = j.email; await loadClientsView(); const k = _clMerged.findIndex(x => String(x.email || '').toLowerCase() === em); if (k >= 0) { openClientModal(k); clMsg('Account created for <strong>' + escapeHtml(em) + '</strong>. Temporary password: <code style="user-select:all;">' + escapeHtml(pw) + '</code>. Shown only now.', 'ok'); } }
+    else clFail(j, 'Could not create the account.'); }
+  catch (e) { clFail(null, 'Could not reach the server. Please try again.'); }
 }
 
 function openClientModal(i) {
+  _clOpen = i;
   const c = _clMerged[i];
   if (!c) return;
   document.getElementById('clDetailTitle').textContent = '👤 ' + (c.name||'Client');
@@ -9328,6 +9423,7 @@ function openClientModal(i) {
       <span>💰 <strong style="color:var(--gold);">₱${Math.round(c.spend).toLocaleString()}</strong> lifetime</span>
       <span>📅 last: <strong>${escapeHtml(c.lastEvent||'—')}</strong></span>
     </div>
+    ${clAccountHtml(c, i)}
     <div style="font-size:0.72rem;color:var(--gold);font-weight:700;margin-bottom:0.4rem;">BOOKING HISTORY <span style="color:var(--muted);font-weight:400;">· tap to open</span></div>
     ${c.bookings.length ? c.bookings.map(bk => `
       <div onclick="openBookingByRef('${escapeHtml(bk.ref)}')" style="display:flex;justify-content:space-between;gap:0.6rem;padding:0.5rem 0.2rem;border-bottom:1px solid var(--border);cursor:pointer;font-size:0.8rem;align-items:center;">
