@@ -7105,7 +7105,7 @@ function calNext()  { calMonth++; if(calMonth > 11){ calMonth=0; calYear++; } re
 let _blocked = {};      // { 'YYYY-MM-DD': 'private reason' }
 let _blkPicked = '';
 
-const EXPECTED_BACKEND_BUILD = '2026-12-20-fb-posts';
+const EXPECTED_BACKEND_BUILD='2026-12-22-booking-schedule';
 async function checkBackendBuild() {
   const el = document.getElementById('blkBackend');
   if (!el) return false;
@@ -8919,7 +8919,7 @@ function repRender() {
     else if (_rep.tab === 'last') h += '<div style="font-size:0.85rem;color:var(--muted);margin-bottom:0.6rem;">Last week: <b style="color:var(--text);">' + repRangeLabel(R.lastWeek.from, R.lastWeek.to) + '</b></div>' + repWeekHtml(R.lastWeek, R);
     else if (_rep.tab === 'month') h += repMonthPicker(R) + repMonthHtml(repMonthData(R));
     else h += repPlanningHtml(R);
-    h += repAutoHtml();
+    h += repAutoHtml() + schBoxHtml();
   }
   root.innerHTML = h;
 }
@@ -8931,16 +8931,76 @@ async function repRefresh(silent) {
     if (j && j.success) { allBookings = j.bookings || []; _rep.err = ''; } else if (!silent || !_rep.R) _rep.err = (j && j.error) || 'Could not load the bookings.';
   } catch (e) { if (!_rep.R) _rep.err = 'Could not reach the server. Please try again.'; }
   repCompute(); _rep.busy = false;
-  if (repEl('reportsView') && repEl('reportsView').style.display !== 'none') { repRender(); }
+  if (repEl('reportsView') && repEl('reportsView').style.display !== 'none') { const ae = document.activeElement; if (!(ae && ae.closest && ae.closest('#schBox'))) repRender(); }
 }
 function repStart() {
   if (!roleAtLeast('manager')) { showToast('Manager login required', 'red'); switchTab('dashboard'); return; }
   try { const t = localStorage.getItem('apRepTab'); if (t) _rep.tab = t; } catch (e) {}
   if (allBookings && allBookings.length) { repCompute(); repRender(); }
-  repRefresh(false); repLoadStatus().then(repRender);
+  repRefresh(false); repLoadStatus().then(repRender); schLoad().then(schPaint);
   repStop(); _rep.timer = setInterval(() => { const v = repEl('reportsView'); if (!v || v.style.display === 'none') { repStop(); return; } if (document.hidden) return; repRefresh(true); }, 30000);
 }
 function repStop() { if (_rep.timer) { clearInterval(_rep.timer); _rep.timer = null; } }
+// ── Booking schedule by email: day / week / month, calendar or grid ──
+const _sch = { period: 'week', date: '', view: 'calendar', to: '', status: null, statusErr: '', html: '', subject: '', label: '', count: 0, note: '', err: '', busy: false };
+function schChip(group, val, label, cur) { return '<button type="button" class="filter-chip-bl' + (cur === val ? ' active' : '') + '" onclick="schSet(\'' + group + '\',\'' + val + '\')">' + label + '</button>'; }
+function schBoxHtml() { return '<div id="schBox">' + repBox('\ud83d\udce7 Booking schedule by email', schInner()) + '</div>'; }
+function schPaint() { const b = repEl('schBox'); if (b) b.innerHTML = repBox('\ud83d\udce7 Booking schedule by email', schInner()); }
+function schInner() {
+  const st = _sch.status, owner = roleAtLeast('owner'), date = _sch.date || repManilaToday(), inWhat = { day: 'that day', week: 'that Monday-to-Sunday week', month: 'that month' }[_sch.period];
+  const sw = (id, label, on, key) => '<label style="display:flex;gap:0.5rem;align-items:center;font-size:0.84rem;margin:0.2rem 0;"><input type="checkbox" id="' + id + '" ' + (on ? 'checked ' : '') + (owner ? '' : 'disabled ') + 'onchange="schSwitch(\'' + key + '\',this.checked)"/> ' + label + '</label>';
+  let h = '<div style="font-size:0.8rem;color:var(--muted);margin-bottom:0.7rem;max-width:56rem;">Email the manager/owner list the bookings for a day, a week or a month, laid out as a <b>calendar</b> or as a <b>grid</b> (table). Cancelled bookings are left out and pending ones are marked.</div>'
+    + '<div style="display:flex;gap:1rem;flex-wrap:wrap;align-items:flex-end;margin-bottom:0.7rem;">'
+    + '<div><div style="font-size:0.72rem;color:var(--muted);margin-bottom:0.25rem;">Period</div><div style="display:flex;gap:0.3rem;">' + schChip('period', 'day', 'Day', _sch.period) + schChip('period', 'week', 'Week', _sch.period) + schChip('period', 'month', 'Month', _sch.period) + '</div></div>'
+    + '<div><label for="schDate" style="font-size:0.72rem;color:var(--muted);display:block;margin-bottom:0.25rem;">Any date in ' + inWhat + '</label><input id="schDate" type="date" class="entry-input" style="max-width:11rem;" value="' + escapeHtml(date) + '" onchange="schSet(\'date\',this.value)"/></div>'
+    + '<div><div style="font-size:0.72rem;color:var(--muted);margin-bottom:0.25rem;">Layout</div><div style="display:flex;gap:0.3rem;">' + schChip('view', 'calendar', '\ud83d\uddd3 Calendar', _sch.view) + schChip('view', 'grid', '\u25a6 Grid', _sch.view) + '</div></div></div>'
+    + '<div style="margin-bottom:0.7rem;"><label for="schTo" style="font-size:0.74rem;color:var(--muted);display:block;margin-bottom:0.2rem;">Send to other emails instead (optional, up to 5, separated by commas). Leave empty to send to: <b style="color:var(--text);">' + escapeHtml((st && st.recipients) || 'the manager/owner list') + '</b></label><input id="schTo" type="text" class="entry-input" style="max-width:30rem;" placeholder="name@gmail.com" value="' + escapeHtml(_sch.to) + '" oninput="_sch.to=this.value"/></div>'
+    + '<div style="display:flex;gap:0.5rem;flex-wrap:wrap;"><button class="refresh-btn" ' + (_sch.busy ? 'disabled ' : '') + 'onclick="schPreview()">\ud83d\udc41 Preview</button><button class="refresh-btn" style="background:var(--gold);color:#1a1209;border-color:var(--gold);font-weight:600;" ' + (_sch.busy ? 'disabled ' : '') + 'onclick="schSend()">\u2709\ufe0f Email it now</button></div>';
+  if (_sch.note) h += '<div id="schNote" style="font-size:0.8rem;margin-top:0.55rem;color:#66bb6a;">' + escapeHtml(_sch.note) + '</div>';
+  if (_sch.err) h += '<div style="font-size:0.8rem;margin-top:0.55rem;color:#ff8a80;">\u26a0 ' + escapeHtml(_sch.err) + '</div>';
+  if (_sch.html) h += '<div style="margin-top:0.7rem;font-size:0.76rem;color:var(--muted);">Preview of the email: <b style="color:var(--text);">' + escapeHtml(_sch.subject) + '</b></div><iframe id="schFrame" title="Email preview" sandbox="" srcdoc="' + escapeHtml(_sch.html) + '" style="width:100%;height:560px;border:1px solid var(--border2);border-radius:8px;background:#fff;margin-top:0.35rem;"></iframe>';
+  h += '<div style="border-top:1px solid var(--border2);margin-top:0.9rem;padding-top:0.7rem;"><div style="font-weight:600;font-size:0.86rem;margin-bottom:0.3rem;">\u23f0 Send automatically</div>';
+  if (!st) h += '<div style="font-size:0.8rem;color:#ffb74d;">' + escapeHtml(_sch.statusErr || 'Checking\u2026') + '</div><div style="font-size:0.74rem;color:var(--muted);margin-top:0.25rem;">Preview and sending need the newest backend script.</div>';
+  else h += sw('schSwDay', 'Every day at 6 AM: today\u2019s bookings (nothing is sent on days with none)', st.daily, 'daily') + sw('schSwWeek', 'Every Sunday at 5 PM: the coming week, Monday to Sunday', st.weekly, 'weekly') + sw('schSwMonth', 'On the 1st of each month at 7 AM: the whole month', st.monthly, 'monthly')
+    + '<div style="display:flex;gap:0.8rem;flex-wrap:wrap;align-items:flex-end;margin-top:0.5rem;"><div><label for="schView" style="font-size:0.72rem;color:var(--muted);display:block;margin-bottom:0.2rem;">Layout of automatic emails</label><select id="schView" class="entry-input" ' + (owner ? '' : 'disabled ') + '><option value="calendar"' + (st.view === 'calendar' ? ' selected' : '') + '>Calendar</option><option value="grid"' + (st.view === 'grid' ? ' selected' : '') + '>Grid</option></select></div>'
+    + '<div><label for="schAutoTo" style="font-size:0.72rem;color:var(--muted);display:block;margin-bottom:0.2rem;">Also email (up to 5)</label><input id="schAutoTo" type="text" class="entry-input" style="min-width:16rem;" placeholder="name@gmail.com" value="' + escapeHtml(st.to || '') + '" ' + (owner ? '' : 'disabled ') + '/></div>'
+    + (owner ? '<button class="refresh-btn" onclick="schSaveCfg()">Save</button>' : '') + '</div><div style="font-size:0.74rem;color:var(--muted);margin-top:0.35rem;">Sent to: ' + escapeHtml(st.recipients || '\u2014') + (owner ? '' : '. Only the owner can change these switches.') + '</div>';
+  return h + '</div>';
+}
+function schSet(k, v) { _sch[k] = k === 'date' ? String(v || '') : v; _sch.html = ''; _sch.note = ''; _sch.err = ''; schPaint(); }
+function schCall(op, extra) { return repCall('adminSched', Object.assign({ op: op, period: _sch.period, date: _sch.date || repManilaToday(), view: _sch.view }, extra || {})); }
+async function schLoad() {
+  try { const j = await repCall('adminSched', { op: 'status' }); if (j && j.success) { _sch.status = j; _sch.statusErr = ''; } else { _sch.status = null; _sch.statusErr = backendHint((j && j.error) || 'Could not check.'); } } catch (e) { _sch.status = null; _sch.statusErr = 'Could not reach the server.'; }
+}
+async function schPreview() {
+  _sch.busy = true; _sch.err = ''; _sch.note = 'Building the preview\u2026'; schPaint();
+  const j = await schCall('preview').catch(() => null); _sch.busy = false;
+  if (j && j.success) { _sch.html = j.html; _sch.subject = j.subject; _sch.label = j.label; _sch.count = j.count; _sch.note = j.count + ' booking' + (j.count === 1 ? '' : 's') + ' in ' + j.label + '.'; }
+  else { _sch.html = ''; _sch.note = ''; _sch.err = backendHint((j && j.error) || 'Could not build the preview.'); }
+  schPaint();
+}
+async function schSend() {
+  const to = (_sch.to || '').trim(), who = to || (_sch.status && _sch.status.recipients) || 'the manager/owner list';
+  if (!confirm('Email the ' + _sch.view + ' for this ' + _sch.period + ' to ' + who + '?')) return;
+  _sch.busy = true; _sch.err = ''; _sch.note = 'Sending\u2026'; schPaint();
+  const j = await schCall('send', to ? { to: to } : {}).catch(() => null); _sch.busy = false;
+  if (j && j.success) { _sch.note = '\u2713 Sent to ' + j.to + ' (' + j.count + ' booking' + (j.count === 1 ? '' : 's') + ').'; _sch.err = ''; }
+  else { _sch.note = ''; _sch.err = backendHint((j && j.error) || 'Could not send.'); }
+  schPaint();
+}
+async function schSwitch(key, on) {
+  _sch.err = ''; _sch.note = ''; const j = await repCall('adminSched', { op: 'settings', [key]: on ? '1' : '0' }).catch(() => null);
+  if (j && j.success) { _sch.status = j; _sch.note = { daily: 'Daily email', weekly: 'Weekly email', monthly: 'Monthly email' }[key] + (on ? ' is ON.' : ' is OFF.'); }
+  else { _sch.err = backendHint((j && j.error) || 'Could not save. Please try again.'); await schLoad(); }
+  schPaint();
+}
+async function schSaveCfg() {
+  const v = repEl('schView'), t = repEl('schAutoTo'); if (!v || !t) return; _sch.err = ''; _sch.note = '';
+  const j = await repCall('adminSched', { op: 'settings', view: v.value, to: t.value.trim() || ' ' }).catch(() => null);
+  if (j && j.success) { _sch.status = j; _sch.note = 'Saved. Automatic emails use the ' + j.view + ' layout' + (j.to ? ' and also go to ' + j.to : '') + '.'; }
+  else { _sch.err = backendHint((j && j.error) || 'Could not save. Please try again.'); }
+  schPaint();
+}
 /* REP-UI-END */
 
 /* OPS-CORE-START */
