@@ -727,6 +727,7 @@ body.sb-collapsed .nv-group{margin-bottom:0.5rem;padding-bottom:0.5rem;border-bo
       <div class="nv-group"><div class="nv-group-lbl">Overview</div>
         <button class="nav-tab active" id="tabDashboard" onclick="switchTab('dashboard')"><span class="nv-ico">📊</span><span class="nv-lbl">Dashboard</span></button>
         <button class="nav-tab" id="tabReports" onclick="switchTab('reports')" style="display:none;"><span class="nv-ico">📑</span><span class="nv-lbl">Reports</span></button>
+        <button class="nav-tab" id="tabMarketing" onclick="switchTab('marketing')" style="display:none;"><span class="nv-ico">📣</span><span class="nv-lbl">Marketing</span></button>
         <button class="nav-tab" id="tabAnalytics" onclick="switchTab('analytics')"><span class="nv-ico">📈</span><span class="nv-lbl">Analytics</span></button>
         <button class="nav-tab" id="tabWorkflows" onclick="switchTab('workflows')"><span class="nv-ico">🔀</span><span class="nv-lbl">Workflows</span></button>
       </div>
@@ -991,6 +992,7 @@ body.sb-collapsed .nv-group{margin-bottom:0.5rem;padding-bottom:0.5rem;border-bo
 
   <!-- ANALYTICS & BI VIEW -->
   <div id="reportsView" class="main" style="display:none;"></div>
+  <div id="marketingView" class="main" style="display:none;"></div>
 
   <div id="analyticsView" class="main" style="display:none;">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem;flex-wrap:wrap;gap:0.5rem;">
@@ -2393,6 +2395,7 @@ body.sb-collapsed .nv-group{margin-bottom:0.5rem;padding-bottom:0.5rem;border-bo
         <svg width="16" height="16" viewBox="0 0 24 24" fill="white"><path d="M12 2.04C6.5 2.04 2 6.53 2 12.06C2 17.06 5.66 21.21 10.44 21.96V14.96H7.9V12.06H10.44V9.85C10.44 7.34 11.93 5.96 14.22 5.96C15.31 5.96 16.45 6.15 16.45 6.15V8.62H15.19C13.95 8.62 13.56 9.39 13.56 10.18V12.06H16.34L15.89 14.96H13.56V21.96A10 10 0 0022 12.06C22 6.53 17.5 2.04 12 2.04Z"/></svg>
         Messenger
       </a>
+      <button id="gcBtn" type="button" class="share-btn" style="display:none;background:#5e35b1;color:#fff;" onclick="gcPostOpen(currentRef)">💬 Group chat</button>
     </div>
     <div class="status-row" id="payRow" style="border-top:1px dashed var(--border);">
       <label>Payment:</label>
@@ -2872,7 +2875,7 @@ async function loadBookings() {
   try { updateStats(); } catch(e) { console.warn('updateStats error:', e); }
   try { applyFilters(); } catch(e) { console.warn('applyFilters error:', e); }
   try { checkDuplicateBanner(); } catch(e) { console.warn('dup banner error:', e); }
-  try { nbShowBtn(); fbShowBtn(); repShowTab(); } catch(e) {}
+  try { nbShowBtn(); fbShowBtn(); repShowTab(); mktShowTab(); } catch(e) {}
   showToast('OK Loaded ' + allBookings.length + ' bookings', 'gold');
   setSync('ok', allBookings.length + ' bookings in sync');
 }
@@ -3234,12 +3237,14 @@ async function saveStatus() {
 
     // Update local booking data
     const b = allBookings.find(x => x['Booking Ref'] === currentRef);
+    const prevStatus = b ? b['Status'] : '';
     if (b) {
       b['Status'] = status;
       updateShareButtons(b);
     }
     updateStats();
     applyFilters(); // refresh table without closing modal
+    if (status === 'Confirmed' && prevStatus !== 'Confirmed') gcAfterConfirm(currentRef);
 
     // Update the status badge in modal title area
     showToast('OK Status updated to ' + status, 'gold');
@@ -3348,6 +3353,7 @@ function switchTab(tab) {
   document.getElementById('tabAssets').classList.toggle('active', tab === 'assets');
   document.getElementById('tabAnalytics').classList.toggle('active', tab === 'analytics');
   document.getElementById('tabReports').classList.toggle('active', tab === 'reports');
+  document.getElementById('tabMarketing').classList.toggle('active', tab === 'marketing');
   document.getElementById('tabInventory').classList.toggle('active', tab === 'inventory');
   document.getElementById('tabDelivery').classList.toggle('active', tab === 'delivery');
   document.getElementById('tabSupport').classList.toggle('active', tab === 'support');
@@ -3368,6 +3374,7 @@ function switchTab(tab) {
   document.getElementById('assetsView').style.display = tab === 'assets' ? 'block' : 'none';
   document.getElementById('analyticsView').style.display = tab === 'analytics' ? 'block' : 'none';
   document.getElementById('reportsView').style.display = tab === 'reports' ? 'block' : 'none';
+  document.getElementById('marketingView').style.display = tab === 'marketing' ? 'block' : 'none';
   document.getElementById('inventoryView').style.display = tab === 'inventory' ? 'block' : 'none';
   document.getElementById('deliveryView').style.display = tab === 'delivery' ? 'block' : 'none';
   document.getElementById('supportView').style.display = tab === 'support' ? 'block' : 'none';
@@ -3387,6 +3394,7 @@ function switchTab(tab) {
   if (tab === 'assets') loadAssets();
   if (tab === 'analytics') { loadAnalytics(); try { opsTakeaways(); } catch (e) {} }
   if (tab === 'reports') repStart(); else repStop();
+  if (tab === 'marketing') mktOpen(); else mktClose();
   if (tab !== 'dashboard') opsStop();
   if (tab === 'inventory') loadInventory();
   if (tab === 'delivery') loadDeliveries(); else stopDeliveryPolling();
@@ -7097,7 +7105,7 @@ function calNext()  { calMonth++; if(calMonth > 11){ calMonth=0; calYear++; } re
 let _blocked = {};      // { 'YYYY-MM-DD': 'private reason' }
 let _blkPicked = '';
 
-const EXPECTED_BACKEND_BUILD = '2026-12-18-client-accounts';
+const EXPECTED_BACKEND_BUILD = '2026-12-20-fb-posts';
 async function checkBackendBuild() {
   const el = document.getElementById('blkBackend');
   if (!el) return false;
@@ -7654,6 +7662,7 @@ async function nbSave() {
       if (fbIds.length) { try { await apFetch(SCRIPT_URL + '?' + new URLSearchParams({ action: 'fbMark', token: sessionToken, ids: JSON.stringify(fbIds), ref, ts: Date.now() }).toString()); if (typeof _fb !== 'undefined') _fb.msgs.forEach(m => { if (fbIds.indexOf(m.id) >= 0) m.imported = ref; }); } catch (e) {} }
       showToast(j.duplicate ? 'ℹ️ Already saved as ' + ref + ' (not added twice)' : '✅ Booking ' + ref + ' saved for ' + d.clientName + (j.status === 'Confirmed' ? ' (Confirmed)' : ''), 'gold');
       try { await loadBookings(); if (fbIds.length && document.getElementById('fbOverlay')) fbRender(); else openModalByRef(ref); } catch (e) {}
+      if (j.status === 'Confirmed') gcAfterConfirm(ref);
       return;
     }
     if (j && j.fullyBooked) { say('The server says that date is ' + (j.blocked ? 'blocked' : 'fully booked') + '. Tick "Book it anyway" to override.', '#ff8a80'); if (!_nb.dateFull) { _nb.dateFull = { blocked: !!j.blocked }; nbDateChanged(); } }
@@ -7797,6 +7806,506 @@ function nbBuildPayload(r, cfg, ref) {          // same defaults the New booking
     venue: F.venue, colorMotif: F.motif || '', package: t ? 'Custom Package for ' + pax + ' Pax' : pk.label, numPax: pax, totalPrice: total, downpayment: down, paymentMode: mode,
     menu: { beef: r.menu.beef || '', fish: r.menu.fish || '', chicken: r.menu.chicken || '', veggie: r.menu.veggie || '', pasta: r.menu.pasta || '', dessert, drinks: r.drinks || '' }, addonOrders: addon, lechon: false, notes: notes.join(' | ') };
 }
+
+/* MKT-CORE-START */
+// ── Marketing core: branded picture composer, captions, weekly plan. No page state, safe to test on its own. ──
+var MKT_PAL = {
+  espresso: { name: 'Espresso & gold', bg: '#17100a', panel: '#2a1c0e', ink: '#f5ede2', sub: '#d9c7ad', accent: '#C9A84C', onAccent: '#1a1209' },
+  cream:    { name: 'Cream & brown',   bg: '#f5ede2', panel: '#ffffff', ink: '#2a1a0c', sub: '#6b5239', accent: '#8B4513', onAccent: '#ffffff' },
+  emerald:  { name: 'Emerald & gold',  bg: '#0f1f1a', panel: '#16302a', ink: '#f1ede2', sub: '#bcd0c6', accent: '#d9b76a', onAccent: '#10201a' }
+};
+var MKT_SERIF = '"Playfair Display", Georgia, "Times New Roman", serif', MKT_SANS = '"DM Sans", "Segoe UI", Arial, sans-serif';
+function mktRR(ctx, x, y, w, h, r) { r = Math.min(r, w / 2, h / 2); ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+function mktCover(ctx, img, x, y, w, h) { var r = Math.max(w / img.width, h / img.height), sw = w / r, sh = h / r; ctx.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, x, y, w, h); }
+function mktWrap(ctx, text, maxW) {
+  var words = String(text || '').split(/\s+/).filter(Boolean), lines = [], cur = '';
+  words.forEach(function (w) { var t = cur ? cur + ' ' + w : w; if (!cur || ctx.measureText(t).width <= maxW) cur = t; else { lines.push(cur); cur = w; } });
+  if (cur) lines.push(cur); return lines;
+}
+function mktFit(ctx, text, fontFn, maxW, maxLines, max, min) {
+  for (var s = max; s >= min; s -= 2) { ctx.font = fontFn(s); var L = mktWrap(ctx, text, maxW); if (L.length <= maxLines) return { size: s, lines: L }; }
+  ctx.font = fontFn(min); var L2 = mktWrap(ctx, text, maxW).slice(0, maxLines);
+  if (L2.length === maxLines && mktWrap(ctx, text, maxW).length > maxLines) L2[maxLines - 1] = L2[maxLines - 1].replace(/\s*\S*$/, '') + '\u2026';
+  return { size: min, lines: L2 };
+}
+function mktItemsOf(s) { return (Array.isArray(s) ? s : String(s || '').split('\n')).map(function (x) { return String(x).replace(/^[\s\u2022\-\*]+/, '').trim(); }).filter(Boolean).slice(0, 8); }
+function mktBg(ctx, W, H, P) {
+  ctx.fillStyle = P.bg; ctx.fillRect(0, 0, W, H);
+  var g = ctx.createRadialGradient(W * 0.85, H * 0.08, 10, W * 0.85, H * 0.08, W * 0.9); g.addColorStop(0, hexA(P.accent, 0.20)); g.addColorStop(1, hexA(P.accent, 0)); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.save(); ctx.strokeStyle = hexA(P.accent, 0.07); ctx.lineWidth = 2;
+  for (var i = -H; i < W; i += 54) { ctx.beginPath(); ctx.moveTo(i, H); ctx.lineTo(i + H, 0); ctx.stroke(); } ctx.restore();
+}
+function hexA(hex, a) { var n = parseInt(hex.slice(1), 16); return 'rgba(' + (n >> 16 & 255) + ',' + (n >> 8 & 255) + ',' + (n & 255) + ',' + a + ')'; }
+// Brand mark: the logo on a soft cream chip so it reads on any photo or colour; falls back to the company name.
+function mktMark(ctx, s, P, x, y, maxW, maxH, align) {
+  var pad = 16;
+  if (s.logo && s.logo.width) {
+    var k = Math.min((maxW - pad * 2) / s.logo.width, (maxH - pad * 2) / s.logo.height), w = s.logo.width * k, h = s.logo.height * k, cw = w + pad * 2, ch = h + pad * 2;
+    var cx = align === 'center' ? x - cw / 2 : align === 'right' ? x - cw : x;
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.25)'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 4; ctx.fillStyle = 'rgba(255,249,238,0.96)'; mktRR(ctx, cx, y, cw, ch, 20); ctx.fill(); ctx.restore();
+    ctx.drawImage(s.logo, cx + pad, y + pad, w, h); return { x: cx, y: y, w: cw, h: ch };
+  }
+  var name = (s.brand && s.brand.name) || 'Appetina', f = mktFit(ctx, name, function (z) { return '700 ' + z + 'px ' + MKT_SERIF; }, maxW, 1, Math.round(maxH * 0.55), 22), tw = ctx.measureText(f.lines[0]).width;
+  ctx.fillStyle = P.accent; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+  var tx = align === 'center' ? x - tw / 2 : align === 'right' ? x - tw : x; ctx.fillText(f.lines[0], tx, y + maxH * 0.62); return { x: tx, y: y, w: tw, h: maxH };
+}
+function mktPill(ctx, text, P, x, y, align) {
+  ctx.font = '600 32px ' + MKT_SANS; var tw = ctx.measureText(text).width, w = tw + 76, h = 76, px = align === 'center' ? x - w / 2 : x;
+  ctx.fillStyle = P.accent; mktRR(ctx, px, y, w, h, h / 2); ctx.fill(); ctx.fillStyle = P.onAccent; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(text, px + 38, y + h / 2 + 1); ctx.textBaseline = 'alphabetic'; return { w: w, h: h };
+}
+function mktContactText(s) { var b = s.brand || {}, p = []; if (b.phone) p.push('Call or message ' + b.phone); if (b.fb) p.push(b.fb); return p.join('   \u00b7   '); }
+function mktDrawContact(ctx, s, color, x, y, align) { var t = mktContactText(s); if (!s.contact || !t) return 0; ctx.font = '400 27px ' + MKT_SANS; ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = 'alphabetic'; ctx.fillText(t, x, y); return 27; }
+function mktDrawLines(ctx, lines, x, y, lh, align) { ctx.textAlign = align; ctx.textBaseline = 'alphabetic'; lines.forEach(function (l, i) { ctx.fillText(l, x, y + i * lh); }); }
+
+function mktTplHero(ctx, W, H, P, s) {
+  if (s.photos[0]) mktCover(ctx, s.photos[0], 0, 0, W, H);
+  else { mktBg(ctx, W, H, P); ctx.strokeStyle = hexA(P.accent, 0.22); ctx.lineWidth = 3; [260, 380, 500].forEach(function (r) { ctx.beginPath(); ctx.arc(W * 0.82, H * 0.2, r, 0, 7); ctx.stroke(); }); }
+  var g = ctx.createLinearGradient(0, H * 0.28, 0, H); g.addColorStop(0, 'rgba(12,8,4,0)'); g.addColorStop(0.5, 'rgba(12,8,4,0.74)'); g.addColorStop(1, 'rgba(12,8,4,0.95)'); ctx.fillStyle = g; ctx.fillRect(0, H * 0.28, W, H * 0.72);
+  mktMark(ctx, s, P, 56, 52, 340, 120, 'left');
+  var x = 72, maxW = W - 144, ink = '#fff6e6';
+  var hf = mktFit(ctx, s.headline, function (z) { return '700 ' + z + 'px ' + MKT_SERIF; }, maxW, 3, 92, 46), hh = hf.lines.length * hf.size * 1.12;
+  var sf = s.subline ? mktFit(ctx, s.subline, function (z) { return '400 ' + z + 'px ' + MKT_SANS; }, maxW, 2, 38, 26) : null, sh = sf ? sf.lines.length * sf.size * 1.38 : 0;
+  var blocks = [{ h: 8 + 34, k: 'rule' }, { h: hh + 22, k: 'head' }]; if (sf) blocks.push({ h: sh + 36, k: 'sub' });
+  if (s.cta) blocks.push({ h: 76 + 36, k: 'cta' }); if (s.contact && mktContactText(s)) blocks.push({ h: 27, k: 'con' });
+  var total = blocks.reduce(function (a, b) { return a + b.h; }, 0), y = H - 62 - total;
+  blocks.forEach(function (b) {
+    if (b.k === 'rule') { ctx.fillStyle = P.accent; ctx.fillRect(x, y, 96, 8); }
+    if (b.k === 'head') { ctx.font = '700 ' + hf.size + 'px ' + MKT_SERIF; ctx.fillStyle = ink; mktDrawLines(ctx, hf.lines, x, y + hf.size * 0.92, hf.size * 1.12, 'left'); }
+    if (b.k === 'sub') { ctx.font = '400 ' + sf.size + 'px ' + MKT_SANS; ctx.fillStyle = 'rgba(255,246,230,0.88)'; mktDrawLines(ctx, sf.lines, x, y + sf.size, sf.size * 1.38, 'left'); }
+    if (b.k === 'cta') mktPill(ctx, s.cta, P, x, y, 'left');
+    if (b.k === 'con') mktDrawContact(ctx, s, 'rgba(255,246,230,0.78)', x, y + 24, 'left');
+    y += b.h;
+  });
+}
+function mktTplFrame(ctx, W, H, P, s) {
+  mktBg(ctx, W, H, P); ctx.strokeStyle = P.accent; ctx.lineWidth = 2; mktRR(ctx, 40, 40, W - 80, H - 80, 10); ctx.stroke();
+  var mk = mktMark(ctx, s, P, W / 2, 74, 380, 112, 'center'), top = mk.y + mk.h + 36, pw = W - 176, ph = H > 1100 ? 610 : 400;
+  ctx.save(); mktRR(ctx, 88, top, pw, ph, 22); ctx.clip();
+  if (s.photos[0]) mktCover(ctx, s.photos[0], 88, top, pw, ph); else { ctx.fillStyle = P.panel; ctx.fillRect(88, top, pw, ph); ctx.strokeStyle = hexA(P.accent, 0.35); ctx.lineWidth = 3; [150, 240, 330].forEach(function (r) { ctx.beginPath(); ctx.arc(88 + pw / 2, top + ph / 2, r, 0, 7); ctx.stroke(); }); }
+  ctx.restore(); ctx.strokeStyle = P.accent; ctx.lineWidth = 4; mktRR(ctx, 88, top, pw, ph, 22); ctx.stroke();
+  var y = top + ph + 40, maxW = W - 200, hf = mktFit(ctx, s.headline, function (z) { return '700 ' + z + 'px ' + MKT_SERIF; }, maxW, 2, 68, 40);
+  ctx.fillStyle = P.ink; mktDrawLines(ctx, hf.lines, W / 2, y + hf.size * 0.92, hf.size * 1.12, 'center'); y += hf.lines.length * hf.size * 1.12 + 18;
+  if (s.subline) { var sf = mktFit(ctx, s.subline, function (z) { return '400 ' + z + 'px ' + MKT_SANS; }, maxW, 2, 32, 24); ctx.fillStyle = P.sub; mktDrawLines(ctx, sf.lines, W / 2, y + sf.size, sf.size * 1.38, 'center'); }
+  var by = H - 78; if (s.contact && mktContactText(s)) { mktDrawContact(ctx, s, P.sub, W / 2, by, 'center'); by -= 27 + 26; }
+  if (s.cta) mktPill(ctx, s.cta, P, W / 2, by - 76, 'center');
+}
+function mktTplMenu(ctx, W, H, P, s) {
+  mktBg(ctx, W, H, P); var mk = mktMark(ctx, s, P, W / 2, 62, 380, 112, 'center'), y = mk.y + mk.h + 34, maxW = W - 180;
+  if (s.photos[0]) { var sph = H > 1100 ? 250 : 160; ctx.save(); mktRR(ctx, 90, y, W - 180, sph, 22); ctx.clip(); mktCover(ctx, s.photos[0], 90, y, W - 180, sph); ctx.restore(); ctx.strokeStyle = P.accent; ctx.lineWidth = 3; mktRR(ctx, 90, y, W - 180, sph, 22); ctx.stroke(); y += sph + 30; }
+  var hf = mktFit(ctx, s.headline, function (z) { return '700 ' + z + 'px ' + MKT_SERIF; }, maxW, 2, 80, 44); ctx.fillStyle = P.ink;
+  mktDrawLines(ctx, hf.lines, W / 2, y + hf.size * 0.95, hf.size * 1.12, 'center'); y += hf.lines.length * hf.size * 1.12 + 14;
+  if (s.subline) { var sf = mktFit(ctx, s.subline, function (z) { return '400 ' + z + 'px ' + MKT_SANS; }, maxW, 2, 32, 24); ctx.fillStyle = P.sub; mktDrawLines(ctx, sf.lines, W / 2, y + sf.size, sf.size * 1.38, 'center'); y += sf.lines.length * sf.size * 1.38 + 10; }
+  ctx.strokeStyle = P.accent; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(W / 2 - 150, y + 22); ctx.lineTo(W / 2 - 18, y + 22); ctx.moveTo(W / 2 + 18, y + 22); ctx.lineTo(W / 2 + 150, y + 22); ctx.stroke();
+  ctx.fillStyle = P.accent; ctx.beginPath(); ctx.moveTo(W / 2, y + 12); ctx.lineTo(W / 2 + 10, y + 22); ctx.lineTo(W / 2, y + 32); ctx.lineTo(W / 2 - 10, y + 22); ctx.closePath(); ctx.fill(); y += 64;
+  var foot = 76 + 26 + ((s.contact && mktContactText(s)) ? 27 + 26 : 0) + 70, items = mktItemsOf(s.items), avail = H - foot - y; items = items.slice(0, Math.max(1, Math.floor(avail / (26 * 1.6))));
+  if (items.length) { var z = Math.max(26, Math.min(44, Math.floor(avail / (items.length * 1.6)))); ctx.font = '500 ' + z + 'px ' + MKT_SANS; ctx.fillStyle = P.ink; var lh = z * 1.6, used = items.length * lh, sy = y + Math.max(0, (avail - used) / 2) + z; items.forEach(function (it, i) { var f = mktFit(ctx, it, function (q) { return '500 ' + q + 'px ' + MKT_SANS; }, maxW, 1, z, 22); ctx.fillStyle = P.ink; ctx.textAlign = 'center'; ctx.fillText(f.lines[0], W / 2, sy + i * lh); }); }
+  var by = H - 70; if (s.contact && mktContactText(s)) { mktDrawContact(ctx, s, P.sub, W / 2, by, 'center'); by -= 27 + 26; }
+  if (s.cta) mktPill(ctx, s.cta, P, W / 2, by - 76, 'center');
+}
+function mktTplCollage(ctx, W, H, P, s) {
+  ctx.fillStyle = P.bg; ctx.fillRect(0, 0, W, H); var gh = Math.round(H * 0.66), n = Math.min(4, s.photos.length), g = 8, R = [];
+  if (n <= 1) R = [[0, 0, W, gh]]; else if (n === 2) R = [[0, 0, W / 2 - g / 2, gh], [W / 2 + g / 2, 0, W / 2 - g / 2, gh]];
+  else if (n === 3) R = [[0, 0, W * 0.6 - g / 2, gh], [W * 0.6 + g / 2, 0, W * 0.4 - g / 2, gh / 2 - g / 2], [W * 0.6 + g / 2, gh / 2 + g / 2, W * 0.4 - g / 2, gh / 2 - g / 2]];
+  else R = [[0, 0, W / 2 - g / 2, gh / 2 - g / 2], [W / 2 + g / 2, 0, W / 2 - g / 2, gh / 2 - g / 2], [0, gh / 2 + g / 2, W / 2 - g / 2, gh / 2 - g / 2], [W / 2 + g / 2, gh / 2 + g / 2, W / 2 - g / 2, gh / 2 - g / 2]];
+  R.forEach(function (r, i) { if (s.photos[i]) mktCover(ctx, s.photos[i], r[0], r[1], r[2], r[3]); else { ctx.fillStyle = P.panel; ctx.fillRect(r[0], r[1], r[2], r[3]); } });
+  ctx.save(); ctx.beginPath(); ctx.rect(0, gh, W, H - gh); ctx.clip(); ctx.translate(0, gh); mktBg(ctx, W, H - gh, P); ctx.restore();
+  ctx.fillStyle = P.accent; ctx.fillRect(0, gh, W, 8);
+  var mk = mktMark(ctx, s, P, W / 2, gh - 54, 340, 108, 'center'), y = Math.max(mk.y + mk.h + 22, gh + 70), maxW = W - 160;
+  var hf = mktFit(ctx, s.headline, function (z) { return '700 ' + z + 'px ' + MKT_SERIF; }, maxW, 2, 60, 36); ctx.fillStyle = P.ink; mktDrawLines(ctx, hf.lines, W / 2, y + hf.size * 0.95, hf.size * 1.12, 'center'); y += hf.lines.length * hf.size * 1.12 + 10;
+  if (s.subline) { var sf = mktFit(ctx, s.subline, function (z) { return '400 ' + z + 'px ' + MKT_SANS; }, maxW, 1, 30, 22); ctx.fillStyle = P.sub; mktDrawLines(ctx, sf.lines, W / 2, y + sf.size, sf.size * 1.3, 'center'); }
+  var by = H - 40; if (s.contact && mktContactText(s)) mktDrawContact(ctx, s, P.sub, W / 2, by, 'center');
+}
+// Draws the finished post picture onto `canvas`. spec: {tpl, fmt, pal, headline, subline, items, cta, contact, photos:[Image], logo:Image|null, brand:{name,phone,fb}}
+async function mktCompose(spec, canvas) {
+  var W = 1080, H = spec.fmt === 'square' ? 1080 : 1350, P = MKT_PAL[spec.pal] || MKT_PAL.espresso;
+  canvas.width = W; canvas.height = H; var ctx = canvas.getContext('2d');
+  try { await Promise.all([document.fonts.load('700 48px "Playfair Display"'), document.fonts.load('600 28px "DM Sans"'), document.fonts.load('500 28px "DM Sans"'), document.fonts.load('400 28px "DM Sans"')]); } catch (e) {}
+  var s = Object.assign({ photos: [], headline: '', subline: '', items: '', cta: '', contact: true }, spec);
+  s.headline = String(s.headline || '').trim() || (s.brand && s.brand.name) || 'Appetina Catering';
+  (s.tpl === 'frame' ? mktTplFrame : s.tpl === 'menu' ? mktTplMenu : s.tpl === 'collage' ? mktTplCollage : mktTplHero)(ctx, W, H, P, s);
+  return canvas;
+}
+
+// ── Descriptions (editable by the person before posting) ──
+function mktHashtags(brand) {
+  var tags = ['#AppetinaCatering', '#CateringServices', '#EventCatering', '#FoodPH', '#PhilippinesFood'], city = String((brand && brand.address) || '').split(',')[0].replace(/[^A-Za-z ]/g, '').trim();
+  if (city && city.length < 24) tags.splice(2, 0, '#' + city.split(/\s+/).map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(''));
+  return tags.join(' ');
+}
+function mktSeason(now) {
+  var m = (now || new Date()).getMonth() + 1;
+  if (m === 12 || m === 1) return { head: 'Make your Christmas and New Year gatherings effortless', body: 'Office parties, family reunions and holiday feasts: leave the cooking to us and enjoy your guests.' };
+  if (m >= 3 && m <= 5) return { head: 'Graduations, weddings and summer celebrations', body: 'The season of big milestones is here. Let us take care of the food while you enjoy the moment.' };
+  if (m === 2) return { head: 'Celebrate the people you love', body: 'Anniversaries, Valentine dinners and family gatherings, catered with care.' };
+  return { head: 'Every celebration deserves great food', body: 'Birthdays, christenings, company events and reunions: tell us the date and we will take it from there.' };
+}
+function mktCaption(type, f, brand, now) {
+  f = f || {}; brand = brand || {}; var items = mktItemsOf(f.items).map(function (i) { return '\u2022 ' + i; }).join('\n'), cta = f.cta || 'Message us to book your date', head = String(f.headline || '').trim(), sub = String(f.subline || '').trim(), parts;
+  var contact = [brand.phone ? '\ud83d\udcde ' + brand.phone : '', brand.fb ? '\ud83d\udc4d ' + brand.fb : '', brand.address ? '\ud83d\udccd ' + brand.address : ''].filter(Boolean).join('\n');
+  if (type === 'package') parts = ['\ud83c\udf89 ' + (head || 'Catering packages for every celebration'), sub || 'Choose the number of guests and we take care of the rest: menu, setup and service.', items && 'Our packages:\n' + items, 'Want a quote for your date? ' + cta + '.'];
+  else if (type === 'booking') parts = ['\ud83d\udcc5 ' + (head || 'Is your date still open?'), sub || 'Weddings, birthdays, corporate events, Christmas parties and more. Tell us your date and number of guests and we will send you a quote.', items && items, cta + '.'];
+  else if (type === 'thanks') parts = ['\ud83d\ude4f ' + (head || 'Thank you!'), sub || 'To every family and team who trusted us with their celebration: salamat po! It is an honor to be part of your special day.', items && items];
+  else if (type === 'holiday') { var se = mktSeason(now); parts = ['\ud83c\udf84 ' + (head || se.head), sub || se.body, items && 'Popular on our holiday tables:\n' + items, cta + '.']; }
+  else if (type === 'video') parts = ['\ud83c\udfac ' + (head || 'A peek behind the scenes'), sub || 'Fresh ingredients, careful preparation and a team that loves what it does. This is how your celebration comes together.', cta + '.'];
+  else parts = ['\ud83c\udf7d ' + (head || 'Fresh from our kitchen'), sub, items && 'On the menu:\n' + items, 'Prepared fresh and served with care, just the way your guests will remember it.', cta + '.'];
+  var body = parts.filter(Boolean).join('\n\n');
+  return body + (contact ? '\n\n' + contact : '') + (f.tags === false ? '' : '\n\n' + mktHashtags(brand));
+}
+// ── Weekly plan: seven ready-to-review posts built from the menu and packages ──
+function mktPeso(n) { return '\u20b1' + Math.round(n).toLocaleString('en-US'); }
+function mktBestDishes(menus) {
+  var order = ['beef', 'chicken', 'fish', 'pasta', 'veggie', 'dessert'], best = [], rest = [];
+  order.forEach(function (c) { ((menus && menus[c]) || []).forEach(function (d) { (d.best ? best : rest).push(d.name); }); });
+  var out = best.slice(0, 6); for (var i = 0; out.length < 5 && i < rest.length; i++) out.push(rest[i]); return out;
+}
+function mktPlan(cfg, brand, now, weekSeed) {
+  now = now || new Date(); var menus = cfg && cfg.menus, pk = ((cfg && cfg.packages) || []).filter(function (p) { return p.pax > 0 && p.price > 0; }).sort(function (a, b) { return a.pax - b.pax; });
+  var wk = weekSeed != null ? weekSeed : Math.floor(now.getTime() / (7 * 86400000)), cats = ['beef', 'chicken', 'fish', 'pasta', 'veggie', 'dessert'];
+  var catHead = { beef: 'Beef lovers, this one is for you', chicken: 'Chicken dishes everyone loves', fish: 'Fresh from the sea', pasta: 'Pasta for the whole crowd', veggie: 'Garden-fresh favorites', dessert: 'Sweet endings for your event' };
+  var catPick = null; for (var k = 0; k < cats.length && !catPick; k++) { var c = cats[(wk + k) % cats.length], list = ((menus && menus[c]) || []).map(function (d) { return d.name; }); if (list.length >= 2) catPick = { c: c, list: list.slice(0, 6) }; }
+  var fav = mktBestDishes(menus), se = mktSeason(now), T = [];
+  if (fav.length >= 3) T.push({ topic: 'Crowd favorites', tpl: 'menu', pal: 'espresso', headline: 'Our Crowd Favorites', subline: 'Loved at every celebration', items: fav, capType: 'menu', hour: 18 });
+  if (pk.length) T.push({ topic: 'Packages', tpl: 'menu', pal: 'cream', headline: 'Packages for Every Celebration', subline: 'Choose your guest count. We handle the rest.', items: pk.slice(0, 5).map(function (p) { return p.pax + ' guests \u00b7 ' + mktPeso(p.price); }), capType: 'package', hour: 11 });
+  if (catPick) T.push({ topic: 'Menu spotlight', tpl: 'menu', pal: 'emerald', headline: catHead[catPick.c], subline: '', items: catPick.list, capType: 'menu', hour: 18 });
+  T.push({ topic: 'Booking call', tpl: 'hero', pal: 'espresso', headline: 'Is your date still open?', subline: 'Weddings \u00b7 Birthdays \u00b7 Corporate \u00b7 Holiday parties', cta: 'Message us to book', items: [], capType: 'booking', hour: 19 });
+  T.push({ topic: 'Services', tpl: 'menu', pal: 'cream', headline: 'Catering for Every Occasion', subline: 'One team. Every kind of celebration.', items: ['Weddings and debuts', 'Birthdays and christenings', 'Corporate lunches and seminars', 'Holiday and Christmas parties', 'School and community events'], capType: 'booking', hour: 11 });
+  T.push({ topic: 'Planning tip', tpl: 'hero', pal: 'emerald', headline: 'Planning tip: book early', subline: 'Lock in your date 4 to 6 weeks ahead for the best choice of menu and schedule.', cta: 'Check our availability', items: [], capType: 'booking', hour: 18 });
+  T.push({ topic: 'Season', tpl: 'hero', pal: 'espresso', headline: se.head, subline: se.body, cta: 'Book your celebration', items: [], capType: 'holiday', hour: 19 });
+  var out = []; for (var i = 0; i < 7; i++) {
+    var t = T[i % T.length], d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1 + i, t.hour, 0, 0), p2 = function (n) { return (n < 10 ? '0' : '') + n; };
+    var f = { headline: t.headline, subline: t.subline, items: t.items, cta: t.cta || 'Message us to book your date', tags: true };
+    out.push({ id: 'd' + i, key: 'PLAN' + Math.random().toString(36).slice(2, 10) + i, topic: t.topic, tpl: t.tpl, pal: t.pal, fmt: 'portrait', headline: t.headline, subline: t.subline, items: t.items.slice(), cta: f.cta, capType: t.capType, caption: mktCaption(t.capType, f, brand, d), at: d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + 'T' + p2(d.getHours()) + ':00', include: true, photo: null, status: '' });
+  }
+  return out;
+}
+/* MKT-CORE-END */
+
+/* MKT-UI-START */
+var _mkt = { tab: 'create', kind: 'photo', tpl: 'hero', fmt: 'portrait', pal: 'espresso', photos: [], headline: '', subline: '', items: '', cta: 'Message us to book your date', contact: true, capType: 'menu', caption: '', tags: true,
+  video: null, vTitle: '', vLogo: true, when: 'now', at: '', busy: false, key: '', posts: [], plan: [], fb: null, msg: '', msgKind: '', link: '', logoImg: null, logoSrc: '', timer: null, planBusy: false };
+var mkEl = function (id) { return document.getElementById(id); };
+function mktShowTab() { var b = mkEl('tabMarketing'); if (b) b.style.display = roleAtLeast('manager') ? '' : 'none'; }
+function mktBrand() { var b = _brand || {}; return { name: b.name || 'Appetina Catering & Food Services', phone: b.phone || '', address: b.address || '', fb: String(b.facebook || '').replace(/^https?:\/\/(www\.)?/i, '').replace(/\/+$/, ''), logo: b.logoUrl || '' }; }
+function mktLoadImg(src, cors) { return new Promise(function (res) { var i = new Image(); if (cors) i.crossOrigin = 'anonymous'; i.onload = function () { res(i); }; i.onerror = function () { res(null); }; i.src = src; }); }
+function mktLogo() { var u = mktBrand().logo; if (!u) return Promise.resolve(null); if (_mkt.logoImg && _mkt.logoSrc === u) return Promise.resolve(_mkt.logoImg); return mktLoadImg(u, !/^data:/.test(u)).then(function (i) { _mkt.logoImg = i; _mkt.logoSrc = u; return i; }); }
+function mktKey() { return 'MK' + Date.now().toString(36) + Math.random().toString(36).slice(2, 9); }
+function mktPad(n) { return (n < 10 ? '0' : '') + n; }
+function mktLocalStr(d) { return d.getFullYear() + '-' + mktPad(d.getMonth() + 1) + '-' + mktPad(d.getDate()) + 'T' + mktPad(d.getHours()) + ':' + mktPad(d.getMinutes()); }
+function mktMinAt() { return mktLocalStr(new Date(Date.now() + 15 * 60000)); }
+function mktMaxAt() { return mktLocalStr(new Date(Date.now() + 29 * 86400000)); }
+function mktTs(local) { var t = new Date(local).getTime(); return isFinite(t) ? Math.floor(t / 1000) : 0; }
+function mktSay(html, kind, link) { _mkt.msg = html; _mkt.msgKind = kind || ''; _mkt.link = link || ''; var e = mkEl('mktMsg'); if (e) mktPaintMsg(); }
+function mktPaintMsg() { var e = mkEl('mktMsg'); if (!e) return; var c = _mkt.msgKind === 'ok' ? '#66bb6a' : _mkt.msgKind === 'err' ? '#ff8a80' : 'var(--muted)'; e.style.color = c; e.innerHTML = _mkt.msg + (_mkt.link ? ' <a href="' + escapeHtml(_mkt.link) + '" target="_blank" rel="noopener" style="color:#6ea8ff;">View on Facebook</a>' : ''); e.style.display = _mkt.msg ? 'block' : 'none'; }
+async function mktApi(action, params) {
+  var body = new URLSearchParams(Object.assign({ action: action, token: sessionToken }, params || {}));
+  return apFetch(SCRIPT_URL, { method: 'POST', body: body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }, 1);
+}
+function mktOpen() { if (!roleAtLeast('manager')) return; if (!mkEl('mktRoot')) mktBuild(); mktSync(); mktRefreshFb(); if (_mkt.tab === 'posts') mktLoadPosts(); mktPreviewSoon(); }
+function mktClose() { if (_mkt.timer) { clearTimeout(_mkt.timer); _mkt.timer = null; } }
+
+// ── Shell ──
+function mktBuild() {
+  var root = mkEl('marketingView'); if (!root) return;
+  root.innerHTML = '<div id="mktRoot"><style>'
+    + '.mkt-tabs{display:flex;gap:0.4rem;flex-wrap:wrap;margin:0.6rem 0 0;}.mkt-tab{background:var(--card);border:1px solid var(--border2);color:var(--muted);border-radius:99px;padding:0.4rem 0.95rem;font-size:0.8rem;cursor:pointer;font-family:inherit;}.mkt-tab.on{background:var(--gold);color:#1a1209;border-color:var(--gold);font-weight:600;}'
+    + '.mkt-grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,0.95fr);gap:1.1rem;align-items:start;}@media(max-width:900px){.mkt-grid{grid-template-columns:1fr;}}'
+    + '.mkt-lbl{display:block;font-size:0.7rem;color:var(--muted);margin:0.65rem 0 0.25rem;}.mkt-row{display:flex;gap:0.45rem;flex-wrap:wrap;align-items:center;}'
+    + '.mkt-chip{background:var(--card);border:1px solid var(--border2);color:var(--text);border-radius:10px;padding:0.4rem 0.7rem;font-size:0.78rem;cursor:pointer;font-family:inherit;}.mkt-chip.on{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold) inset;color:var(--gold2);}'
+    + '.mkt-prev{width:100%;max-width:440px;border-radius:12px;border:1px solid var(--border2);background:#000;display:block;margin:0 auto;}'
+    + '.mkt-badge{display:inline-block;border-radius:99px;padding:0.1rem 0.6rem;font-size:0.7rem;color:#fff;}.mkt-thumb{width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--border2);}'
+    + '</style><div class="exec-section" style="border-left:4px solid #1877f2;"><div class="exec-section-title">\ud83d\udce3 Marketing <span style="font-size:0.66rem;color:var(--muted);font-weight:400;">\u00b7 branded posts for your Facebook Page</span></div>'
+    + '<div id="mktFb" style="font-size:0.8rem;"></div><div class="mkt-tabs" id="mktTabs"></div></div><div id="mktPane"></div></div>';
+  mktTabs(); mktPane();
+}
+function mktTabs() {
+  var t = [['create', '\u2728 Create a post'], ['plan', '\ud83d\uddd3 Weekly auto-plan'], ['posts', '\ud83d\udccb Posted & scheduled']];
+  mkEl('mktTabs').innerHTML = t.map(function (x) { return '<button class="mkt-tab' + (_mkt.tab === x[0] ? ' on' : '') + '" onclick="mktTab(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join('');
+}
+function mktTab(t) { _mkt.tab = t; mktTabs(); mktPane(); if (t === 'posts') mktLoadPosts(); if (t === 'create') mktPreviewSoon(); }
+async function mktRefreshFb() {
+  var el = mkEl('mktFb'); if (!el) return;
+  try {
+    var st = await apFetch(SCRIPT_URL + '?' + new URLSearchParams({ action: 'fbStatus', token: sessionToken, ts: Date.now() }).toString()); _mkt.fb = st;
+    if (!st || !st.success) el.innerHTML = '<span style="color:#ffb74d;">' + escapeHtml(backendHint((st && st.error) || 'Could not check Facebook.')) + '</span>';
+    else if (!st.configured) el.innerHTML = '<span style="color:#ffb74d;">Facebook is not connected yet.</span> <span style="color:var(--muted);">Add <code>FB_PAGE_ID</code> and <code>FB_PAGE_TOKEN</code> in Apps Script Script properties. For posting, create the Page token with <b>pages_manage_posts</b> ticked (and <b>publish_video</b> for videos).</span>';
+    else el.innerHTML = '<span style="color:#66bb6a;">\u25cf Connected</span> to <b>' + escapeHtml(st.pageName || 'your Page') + '</b> <span style="color:var(--muted);">\u00b7 posting needs a Page token with pages_manage_posts</span>';
+  } catch (e) { el.innerHTML = '<span style="color:#ffb74d;">Could not reach the server.</span>'; }
+}
+
+// ── Create tab ──
+function mktPane() {
+  var p = mkEl('mktPane'); if (!p) return;
+  if (_mkt.tab === 'plan') { p.innerHTML = mktPlanHtml(); mktPlanDraw(); return; }
+  if (_mkt.tab === 'posts') { p.innerHTML = '<div class="exec-section"><div class="exec-section-title">\ud83d\udccb Posted & scheduled <button class="refresh-btn" style="float:right;" onclick="mktLoadPosts()">\ud83d\udd04 Refresh</button></div><div id="mktPosts" style="overflow-x:auto;"></div></div>'; mktPostsDraw(); return; }
+  p.innerHTML = mktCreateHtml(); mktSync();
+}
+function mktOpt(list, cur, fn) { return list.map(function (x) { return '<button type="button" class="mkt-chip' + (cur === x[0] ? ' on' : '') + '" onclick="' + fn + '(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join(''); }
+function mktCreateHtml() {
+  var isP = _mkt.kind === 'photo', tpl = [['hero', 'Photo hero'], ['frame', 'Framed photo'], ['menu', 'Menu card'], ['collage', 'Collage']], pals = Object.keys(MKT_PAL).map(function (k) { return [k, MKT_PAL[k].name]; });
+  var types = [['menu', 'Menu highlight'], ['package', 'Package promo'], ['booking', 'Book your date'], ['holiday', 'Season greeting'], ['thanks', 'Thank you'], ['video', 'Behind the scenes']];
+  return '<div class="mkt-grid"><div class="exec-section"><div class="exec-section-title">1 \u00b7 Picture or video</div>'
+    + '<div class="mkt-row">' + mktOpt([['photo', '\ud83d\uddbc Photo post'], ['video', '\ud83c\udfac Video post']], _mkt.kind, 'mktKind') + '</div>'
+    + (isP ? '<span class="mkt-lbl">Look</span><div class="mkt-row">' + mktOpt(tpl, _mkt.tpl, 'mktTpl') + '</div>'
+      + '<span class="mkt-lbl">Colors</span><div class="mkt-row">' + mktOpt(pals, _mkt.pal, 'mktPal') + '</div>'
+      + '<span class="mkt-lbl">Shape</span><div class="mkt-row">' + mktOpt([['portrait', 'Portrait 4:5'], ['square', 'Square 1:1']], _mkt.fmt, 'mktFmt') + '</div>'
+      + '<span class="mkt-lbl">Photos <span id="mktPhotoNote"></span></span><div class="mkt-row"><label class="refresh-btn" style="cursor:pointer;">\ud83d\udcc1 Add photos<input id="mktPhotoIn" type="file" accept="image/*" multiple style="display:none;" onchange="mktAddPhotos(this)"/></label><span id="mktThumbs" class="mkt-row"></span></div>'
+      + '<span class="mkt-lbl">Headline</span><input id="mktHead" class="entry-input" maxlength="70" placeholder="Fresh from our kitchen" oninput="mktField(\'headline\',this.value)"/>'
+      + '<span class="mkt-lbl">Second line</span><input id="mktSub" class="entry-input" maxlength="110" placeholder="Perfect for weddings, birthdays and company events" oninput="mktField(\'subline\',this.value)"/>'
+      + '<span class="mkt-lbl">Menu or list lines <span style="opacity:.7;">(one per line, used by Menu card)</span></span><textarea id="mktItems" class="entry-input" rows="4" placeholder="Beef Steak Filipino&#10;Fish Fillet Mango Sauce" oninput="mktField(\'items\',this.value)"></textarea>'
+      + '<span class="mkt-lbl">Button text</span><input id="mktCta" class="entry-input" maxlength="40" oninput="mktField(\'cta\',this.value)"/>'
+      + '<label style="display:flex;gap:0.4rem;align-items:center;font-size:0.78rem;margin-top:0.55rem;"><input type="checkbox" id="mktContact" onchange="mktField(\'contact\',this.checked)"/> Show phone and Facebook page on the picture</label>'
+    : '<span class="mkt-lbl">Video file <span style="opacity:.7;">(MP4 or MOV, up to 100 MB)</span></span><div class="mkt-row"><label class="refresh-btn" style="cursor:pointer;">\ud83c\udfac Choose video<input id="mktVideoIn" type="file" accept="video/mp4,video/quicktime,video/*" style="display:none;" onchange="mktPickVideo(this)"/></label><span id="mktVideoNote" style="font-size:0.78rem;color:var(--muted);"></span></div>'
+      + '<span class="mkt-lbl">Video title <span style="opacity:.7;">(optional)</span></span><input id="mktVTitle" class="entry-input" maxlength="100" oninput="mktField(\'vTitle\',this.value)"/>'
+      + '<label style="display:flex;gap:0.4rem;align-items:center;font-size:0.78rem;margin-top:0.55rem;"><input type="checkbox" id="mktVLogo" onchange="mktField(\'vLogo\',this.checked)"/> Put the logo in the corner of the video</label>'
+      + '<div style="font-size:0.72rem;color:var(--muted);margin-top:0.3rem;">The logo is added by Cloudinary after upload. Large videos can take a few minutes to prepare.</div>')
+    + '</div><div><div class="exec-section">' + (isP ? '<div class="exec-section-title">Preview</div><canvas id="mktCanvas" class="mkt-prev" width="1080" height="1350"></canvas><div id="mktPrevNote" style="font-size:0.72rem;color:var(--muted);text-align:center;margin-top:0.4rem;"></div>' : '<div class="exec-section-title">Video</div><div style="font-size:0.82rem;color:var(--muted);">The video is posted as it is, with your description.</div>') + '</div>'
+    + '<div class="exec-section"><div class="exec-section-title">2 \u00b7 Description</div><div class="mkt-row">' + mktOpt(types, _mkt.capType, 'mktCapType') + '</div>'
+    + '<textarea id="mktCaption" class="entry-input" rows="9" style="margin-top:0.55rem;" placeholder="Write the description, or press Write for me" oninput="mktField(\'caption\',this.value,true)"></textarea>'
+    + '<div class="mkt-row" style="margin-top:0.4rem;"><button class="refresh-btn" onclick="mktWrite()">\u2728 Write for me</button><label style="font-size:0.76rem;display:flex;gap:0.3rem;align-items:center;"><input type="checkbox" id="mktTags" onchange="mktField(\'tags\',this.checked)"/> Hashtags</label><span id="mktCount" style="font-size:0.72rem;color:var(--muted);margin-left:auto;"></span></div></div>'
+    + '<div class="exec-section"><div class="exec-section-title">3 \u00b7 Post</div><div class="mkt-row">' + mktOpt([['now', 'Post now'], ['sched', 'Schedule']], _mkt.when, 'mktWhen') + '</div>'
+    + '<div id="mktAtBox" style="margin-top:0.5rem;display:' + (_mkt.when === 'sched' ? 'block' : 'none') + ';"><input id="mktAt" type="datetime-local" class="entry-input" style="max-width:15rem;" onchange="mktField(\'at\',this.value)"/><div style="font-size:0.7rem;color:var(--muted);margin-top:0.25rem;">Facebook accepts times from 15 minutes to 30 days ahead. It posts for you at that time.</div></div>'
+    + '<button id="mktPostBtn" class="refresh-btn" style="background:#1877f2;color:#fff;border-color:#1877f2;font-weight:600;margin-top:0.7rem;width:100%;padding:0.65rem;" onclick="mktPublish()"></button>'
+    + '<div id="mktMsg" style="display:none;font-size:0.8rem;margin-top:0.6rem;"></div></div></div></div>';
+}
+function mktSync() {
+  var set = function (id, v) { var e = mkEl(id); if (e && e.value !== v) e.value = v; }, chk = function (id, v) { var e = mkEl(id); if (e) e.checked = !!v; };
+  set('mktHead', _mkt.headline); set('mktSub', _mkt.subline); set('mktItems', _mkt.items); set('mktCta', _mkt.cta); chk('mktContact', _mkt.contact); set('mktCaption', _mkt.caption); chk('mktTags', _mkt.tags); set('mktVTitle', _mkt.vTitle); chk('mktVLogo', _mkt.vLogo);
+  var at = mkEl('mktAt'); if (at) { at.min = mktMinAt(); at.max = mktMaxAt(); if (!_mkt.at) _mkt.at = mktLocalStr(new Date(Date.now() + 3 * 3600000)); at.value = _mkt.at; }
+  mktThumbs(); mktPostBtn(); mktCount(); mktPaintMsg();
+  var vn = mkEl('mktVideoNote'); if (vn && _mkt.video) vn.textContent = _mkt.video.name + ' \u00b7 ' + (_mkt.video.size / 1048576).toFixed(1) + ' MB';
+}
+function mktPostBtn() { var b = mkEl('mktPostBtn'); if (!b) return; b.disabled = _mkt.busy; b.textContent = _mkt.busy ? 'Working\u2026' : (_mkt.when === 'sched' ? '\ud83d\uddd3 Schedule on Facebook' : '\ud83d\udce3 Post to Facebook now'); }
+function mktCount() { var e = mkEl('mktCount'); if (e) e.textContent = _mkt.caption.length + ' characters'; }
+function mktField(k, v, noPreview) { _mkt[k] = v; if (k === 'caption') mktCount(); if (!noPreview && k !== 'at' && k !== 'tags' && k !== 'vTitle' && k !== 'vLogo') mktPreviewSoon(); }
+function mktKind(k) { _mkt.kind = k; if (k === 'video' && _mkt.capType === 'menu' && !_mkt.caption) _mkt.capType = 'video'; mktPane(); mktPreviewSoon(); }
+function mktTpl(t) { _mkt.tpl = t; mktPane(); mktPreviewSoon(); }
+function mktPal(p) { _mkt.pal = p; mktPane(); mktPreviewSoon(); }
+function mktFmt(f) { _mkt.fmt = f; mktPane(); mktPreviewSoon(); }
+function mktWhen(w) { _mkt.when = w; var b = mkEl('mktAtBox'); if (b) b.style.display = w === 'sched' ? 'block' : 'none'; document.querySelectorAll('#mktPane .mkt-chip').forEach(function () {}); mktPane(); }
+function mktCapType(t) { _mkt.capType = t; mktPane(); }
+function mktWrite() { _mkt.caption = mktCaption(_mkt.capType, { headline: _mkt.headline, subline: _mkt.subline, items: _mkt.items, cta: _mkt.cta, tags: _mkt.tags }, mktBrand(), new Date()); var e = mkEl('mktCaption'); if (e) e.value = _mkt.caption; mktCount(); }
+function mktThumbs() {
+  var t = mkEl('mktThumbs'); if (!t) return;
+  t.innerHTML = _mkt.photos.map(function (p, i) { return '<span style="position:relative;"><img class="mkt-thumb" src="' + p.url + '" alt=""/><button type="button" title="Remove" onclick="mktRemovePhoto(' + i + ')" style="position:absolute;top:-6px;right:-6px;border:none;border-radius:50%;width:20px;height:20px;background:#c62828;color:#fff;cursor:pointer;font-size:0.7rem;">\u2715</button></span>'; }).join('');
+  var n = mkEl('mktPhotoNote'); if (n) n.textContent = _mkt.tpl === 'collage' ? '(up to 4)' : '(the first one is used)';
+}
+function mktAddPhotos(inp) {
+  var files = Array.prototype.slice.call(inp.files || []).filter(function (f) { return /^image\//.test(f.type); }); inp.value = ''; if (!files.length) return;
+  var room = 4 - _mkt.photos.length; if (room <= 0) { mktSay('You can use up to 4 photos. Remove one first.', 'err'); return; }
+  Promise.all(files.slice(0, room).map(function (f) { var u = URL.createObjectURL(f); return mktLoadImg(u, false).then(function (img) { return img ? { name: f.name, url: u, img: img } : null; }); })).then(function (arr) {
+    arr.forEach(function (a) { if (a) _mkt.photos.push(a); }); if (_mkt.tpl === 'collage' || _mkt.photos.length) mktSay('', ''); mktThumbs(); mktPreviewSoon();
+  });
+}
+function mktRemovePhoto(i) { var p = _mkt.photos.splice(i, 1)[0]; if (p) try { URL.revokeObjectURL(p.url); } catch (e) {} mktThumbs(); mktPreviewSoon(); }
+function mktPickVideo(inp) {
+  var f = inp.files && inp.files[0]; if (!f) return;
+  if (!/^video\//.test(f.type)) { mktSay('Please choose a video file.', 'err'); return; }
+  if (f.size > 100 * 1048576) { mktSay('That video is ' + (f.size / 1048576).toFixed(0) + ' MB. The limit is 100 MB: trim or compress it first.', 'err'); inp.value = ''; return; }
+  _mkt.video = f; var n = mkEl('mktVideoNote'); if (n) n.textContent = f.name + ' \u00b7 ' + (f.size / 1048576).toFixed(1) + ' MB'; mktSay('', '');
+}
+function mktSpec() { return { tpl: _mkt.tpl, fmt: _mkt.fmt, pal: _mkt.pal, headline: _mkt.headline, subline: _mkt.subline, items: _mkt.items, cta: _mkt.cta, contact: _mkt.contact, photos: _mkt.photos.map(function (p) { return p.img; }), brand: mktBrand() }; }
+function mktPreviewSoon() { if (_mkt.timer) clearTimeout(_mkt.timer); _mkt.timer = setTimeout(mktPreview, 120); }
+async function mktPreview() {
+  var cv = mkEl('mktCanvas'); if (!cv || _mkt.kind !== 'photo') return; var s = mktSpec(); s.logo = await mktLogo();
+  try { await mktCompose(s, cv); var n = mkEl('mktPrevNote'); if (n) n.textContent = (!s.logo ? 'No logo found: add one in Configuration \u2192 Company Branding. ' : '') + (_mkt.tpl !== 'menu' && !_mkt.photos.length ? 'Add a photo for a stronger post.' : ''); } catch (e) { var n2 = mkEl('mktPrevNote'); if (n2) n2.textContent = 'Could not draw the preview: ' + e.message; }
+}
+
+// ── Upload + publish ──
+function mktUpload(blob, resource, onProg) {
+  return new Promise(function (resolve, reject) {
+    var fd = new FormData(); fd.append('file', blob, blob.name || (resource === 'video' ? 'post.mp4' : 'post.jpg')); fd.append('upload_preset', CLOUDINARY_PRESET); fd.append('tags', 'marketing');
+    var x = new XMLHttpRequest(); x.open('POST', 'https://api.cloudinary.com/v1_1/' + CLOUDINARY_CLOUD + '/' + resource + '/upload');
+    if (x.upload && onProg) x.upload.onprogress = function (e) { if (e.lengthComputable) onProg(Math.round(e.loaded * 100 / e.total)); };
+    x.onload = function () { var j = null; try { j = JSON.parse(x.responseText); } catch (e) {} if (j && j.secure_url) resolve(j); else reject(new Error((j && j.error && j.error.message) || 'Upload failed (' + x.status + ')')); };
+    x.onerror = function () { reject(new Error('Could not reach Cloudinary. Check your connection.')); }; x.send(fd);
+  });
+}
+function mktBlob(canvas) { return new Promise(function (res, rej) { try { canvas.toBlob(function (b) { b ? res(b) : rej(new Error('The picture could not be created.')); }, 'image/jpeg', 0.92); } catch (e) { rej(new Error('The picture could not be created. If the logo is a web link, re-upload it under Company Branding.')); } }); }
+async function mktEnsureLogoId() {
+  var b = mktBrand(); if (!b.logo) return ''; var sig = b.logo.length + ':' + b.logo.slice(-40), saved = null; try { saved = JSON.parse(localStorage.getItem('apMktLogo') || 'null'); } catch (e) {}
+  if (saved && saved.sig === sig && saved.pid) return saved.pid;
+  var blob = await (await fetch(b.logo)).blob(), j = await mktUpload(blob, 'image'); try { localStorage.setItem('apMktLogo', JSON.stringify({ sig: sig, pid: j.public_id })); } catch (e) {} return j.public_id;
+}
+function mktVideoUrl(secure, pid) { var u = String(secure).replace(/\.[A-Za-z0-9]+$/, '.mp4'); return pid ? u.replace('/video/upload/', '/video/upload/l_' + pid.replace(/\//g, ':') + ',w_0.18,fl_relative,g_north_east,x_0.03,y_0.03/') : u; }
+async function mktWaitReady(url, say) {
+  for (var i = 0; i < 40; i++) { try { var r = await fetch(url, { method: 'GET', headers: { Range: 'bytes=0-1' } }); if (r.status === 200 || r.status === 206) return true; } catch (e) {} say('Preparing the video\u2026 ' + (i + 1) + '/40'); await new Promise(function (r) { setTimeout(r, 5000); }); }
+  return false;
+}
+function mktValidate() {
+  if (!_mkt.caption.trim()) return 'Write a description first (press Write for me).';
+  if (_mkt.kind === 'photo') { if (_mkt.tpl === 'collage' && !_mkt.photos.length) return 'Add at least one photo for a collage.'; if (_mkt.tpl !== 'menu' && !_mkt.photos.length && !confirm('This post has no photo, so it will be a text-only graphic. Continue?')) return 'cancel'; if (!_mkt.headline.trim() && !_mkt.photos.length) return 'Add a headline or a photo.'; }
+  else if (!_mkt.video) return 'Choose a video first.';
+  if (_mkt.when === 'sched') { var ts = mktTs(_mkt.at), now = Math.floor(Date.now() / 1000); if (!ts || ts - now < 15 * 60 || ts - now > 29.5 * 86400) return 'Pick a time between 15 minutes and 30 days from now.'; }
+  return '';
+}
+async function mktPublish() {
+  if (_mkt.busy) return; var bad = mktValidate(); if (bad) { if (bad !== 'cancel') mktSay(escapeHtml(bad), 'err'); return; }
+  var when = _mkt.when === 'sched' ? 'schedule this post for ' + new Date(_mkt.at).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' }) : 'post this to your Facebook Page now';
+  if (!confirm('Ready to ' + when + '?\n\nIt will be public on your Page.')) return;
+  _mkt.busy = true; mktPostBtn(); mktSay('Preparing\u2026', '');
+  try {
+    var mediaUrl, kind = _mkt.kind;
+    if (kind === 'photo') {
+      var cv = document.createElement('canvas'), s = mktSpec(); s.logo = await mktLogo(); await mktCompose(s, cv); mktSay('Uploading the picture\u2026', '');
+      mediaUrl = (await mktUpload(await mktBlob(cv), 'image')).secure_url;
+    } else {
+      mktSay('Uploading the video\u2026 0%', ''); var up = await mktUpload(_mkt.video, 'video', function (p) { mktSay('Uploading the video\u2026 ' + p + '%', ''); }), pid = '';
+      if (_mkt.vLogo && mktBrand().logo) { try { pid = await mktEnsureLogoId(); } catch (e) { pid = ''; } }
+      mediaUrl = mktVideoUrl(up.secure_url, pid);
+      if (pid && !(await mktWaitReady(mediaUrl, function (t) { mktSay(t, ''); }))) { if (!confirm('Adding the logo is taking too long. Post the video without the logo?')) throw new Error('Cancelled. You can try again in a few minutes.'); mediaUrl = mktVideoUrl(up.secure_url, ''); }
+    }
+    mktSay('Sending to Facebook\u2026', ''); if (!_mkt.key) _mkt.key = mktKey();
+    var j = await mktApi('fbPublish', { key: _mkt.key, kind: kind, mediaUrl: mediaUrl, caption: _mkt.caption, title: _mkt.vTitle, scheduleAt: _mkt.when === 'sched' ? String(mktTs(_mkt.at)) : '' });
+    if (j && j.success) {
+      var done = j.duplicate ? escapeHtml(j.message || 'Already sent.') : (j.status === 'Scheduled' ? '\u2705 Scheduled. Facebook will post it at the chosen time.' : '\u2705 Posted to your Page.');
+      mktSay(done, 'ok', j.link); _mkt.key = ''; mktClearAfter();
+    } else { mktSay(escapeHtml(backendHint((j && j.error) || 'Could not post.')) + (j && j.uncertain ? ' <b>Check your Page before trying again, or you may post twice.</b>' : ''), 'err'); _mkt.key = ''; }
+  } catch (e) { mktSay(escapeHtml(e.message || 'Something went wrong.'), 'err'); }
+  _mkt.busy = false; mktPostBtn();
+}
+function mktClearAfter() { _mkt.caption = ''; _mkt.photos.forEach(function (p) { try { URL.revokeObjectURL(p.url); } catch (e) {} }); _mkt.photos = []; _mkt.video = null; var vi = mkEl('mktVideoIn'); if (vi) vi.value = ''; mktSync(); mktThumbs(); var vn = mkEl('mktVideoNote'); if (vn) vn.textContent = ''; mktPreviewSoon(); }
+
+// ── Weekly auto-plan ──
+function mktPlanHtml() {
+  return '<div class="exec-section"><div class="exec-section-title">\ud83d\uddd3 Weekly auto-plan <span style="font-size:0.66rem;color:var(--muted);font-weight:400;">\u00b7 seven branded posts made from your menu and packages</span></div>'
+    + '<div style="font-size:0.8rem;color:var(--muted);margin-bottom:0.6rem;max-width:46rem;">Review each post, change the time or the words, add your own photo if you like, then schedule the ones you want. Facebook posts them for you at the chosen times. Package prices from your price list are shown publicly, so untick any post you do not want.</div>'
+    + '<div class="mkt-row"><button class="refresh-btn" style="background:var(--gold);color:#1a1209;border-color:var(--gold);font-weight:600;" onclick="mktMakePlan()">\u2728 Create next 7 days</button><button id="mktPlanGo" class="refresh-btn" style="background:#1877f2;color:#fff;border-color:#1877f2;font-weight:600;display:none;" onclick="mktSchedulePlan()"></button></div>'
+    + '<div id="mktPlanMsg" style="font-size:0.8rem;margin-top:0.6rem;color:var(--muted);"></div><div id="mktPlanList" style="margin-top:0.8rem;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:0.9rem;"></div></div>';
+}
+async function mktMakePlan() {
+  if (_mkt.planBusy) return; _mkt.planBusy = true; var m = mkEl('mktPlanMsg'); if (m) m.textContent = 'Creating posts\u2026';
+  try { var cfg = await nbLoadCfg(); _mkt.plan = mktPlan(cfg, mktBrand(), new Date()); } catch (e) { _mkt.plan = mktPlan(null, mktBrand(), new Date()); }
+  await mktPlanDraw(); _mkt.planBusy = false; mktPlanCount(); if (m) m.textContent = 'Ready. Check the posts below, then press Schedule.';
+}
+async function mktPlanThumb(d) {
+  var logo = await mktLogo(), cv = document.createElement('canvas'), spec = { tpl: d.photo ? (d.tpl === 'menu' ? 'frame' : d.tpl) : d.tpl, fmt: d.fmt, pal: d.pal, headline: d.headline, subline: d.subline, items: d.items, cta: d.cta, contact: true, photos: d.photo ? [d.photo.img] : [], logo: logo, brand: mktBrand() };
+  await mktCompose(spec, cv); var sm = document.createElement('canvas'); sm.width = 300; sm.height = Math.round(300 * cv.height / cv.width); sm.getContext('2d').drawImage(cv, 0, 0, sm.width, sm.height); return sm.toDataURL('image/jpeg', 0.75);
+}
+async function mktPlanDraw() {
+  var box = mkEl('mktPlanList'); if (!box) return; var go = mkEl('mktPlanGo');
+  if (!_mkt.plan.length) { box.innerHTML = ''; if (go) go.style.display = 'none'; return; }
+  var thumbs = []; for (var i = 0; i < _mkt.plan.length; i++) thumbs.push(await mktPlanThumb(_mkt.plan[i]));
+  box.innerHTML = _mkt.plan.map(function (d, i) {
+    var st = d.status ? '<div style="font-size:0.74rem;margin-top:0.3rem;color:' + (/^\u2705/.test(d.status) ? '#66bb6a' : /^\u23f3/.test(d.status) ? 'var(--muted)' : '#ff8a80') + ';">' + escapeHtml(d.status) + '</div>' : '';
+    return '<div style="background:var(--card);border:1px solid var(--border2);border-radius:12px;padding:0.7rem;"><label style="display:flex;gap:0.45rem;align-items:center;font-size:0.82rem;font-weight:600;margin-bottom:0.45rem;"><input type="checkbox" ' + (d.include ? 'checked' : '') + ' onchange="_mkt.plan[' + i + '].include=this.checked;mktPlanCount()"/> ' + escapeHtml(d.topic) + '</label>'
+      + '<img src="' + thumbs[i] + '" alt="" style="width:100%;border-radius:8px;border:1px solid var(--border2);display:block;"/>'
+      + '<span class="mkt-lbl">Post at</span><input type="datetime-local" class="entry-input" min="' + mktMinAt() + '" max="' + mktMaxAt() + '" value="' + d.at + '" onchange="_mkt.plan[' + i + '].at=this.value"/>'
+      + '<details style="margin-top:0.4rem;"><summary style="cursor:pointer;font-size:0.76rem;color:var(--gold);">Edit description</summary><textarea class="entry-input" rows="7" style="margin-top:0.3rem;font-size:0.78rem;" oninput="_mkt.plan[' + i + '].caption=this.value">' + escapeHtml(d.caption) + '</textarea></details>'
+      + '<label class="refresh-btn" style="cursor:pointer;margin-top:0.45rem;display:inline-block;font-size:0.74rem;">\ud83d\udcf7 Use my photo<input type="file" accept="image/*" style="display:none;" onchange="mktPlanPhoto(' + i + ',this)"/></label>' + (d.photo ? ' <button class="refresh-btn" style="font-size:0.74rem;" onclick="mktPlanPhotoClear(' + i + ')">Remove photo</button>' : '') + st + '</div>';
+  }).join(''); mktPlanCount();
+}
+function mktPlanCount() { var n = _mkt.plan.filter(function (d) { return d.include && !/^\u2705/.test(d.status || ''); }).length, g = mkEl('mktPlanGo'); if (g) { g.style.display = _mkt.plan.length ? '' : 'none'; g.disabled = !n || _mkt.planBusy; g.textContent = '\ud83d\uddd3 Schedule ' + n + ' post' + (n === 1 ? '' : 's') + ' on Facebook'; } }
+async function mktPlanPhoto(i, inp) { var f = inp.files && inp.files[0]; if (!f) return; var u = URL.createObjectURL(f), img = await mktLoadImg(u, false); if (!img) { showToast('That file is not a picture', 'red'); return; } _mkt.plan[i].photo = { url: u, img: img }; if (_mkt.plan[i].tpl === 'menu') _mkt.plan[i].tpl = 'frame'; await mktPlanDraw(); }
+async function mktPlanPhotoClear(i) { var d = _mkt.plan[i]; d.photo = null; d.tpl = (d.items && d.items.length) ? 'menu' : d.tpl; await mktPlanDraw(); }
+async function mktSchedulePlan() {
+  if (_mkt.planBusy) return; var list = _mkt.plan.filter(function (d) { return d.include && !/^\u2705/.test(d.status || ''); }); if (!list.length) return;
+  var now = Math.floor(Date.now() / 1000), bad = list.filter(function (d) { var t = mktTs(d.at); return !t || t - now < 15 * 60 || t - now > 29.5 * 86400; });
+  if (bad.length) { mktPlanSay('Fix the time of ' + bad.map(function (d) { return d.topic; }).join(', ') + ': it must be 15 minutes to 30 days from now.', true); return; }
+  if (!confirm('Schedule ' + list.length + ' post' + (list.length === 1 ? '' : 's') + ' on your Facebook Page?\n\nFacebook will publish each one at its time.')) return;
+  _mkt.planBusy = true; mktPlanCount(); var okN = 0, failN = 0, lastErr = '', logo = await mktLogo();
+  for (var i = 0; i < list.length; i++) {
+    var d = list[i]; d.status = '\u23f3 Working\u2026'; mktPlanSay('Scheduling ' + (i + 1) + ' of ' + list.length + '\u2026');
+    try {
+      var cv = document.createElement('canvas'); await mktCompose({ tpl: d.tpl, fmt: d.fmt, pal: d.pal, headline: d.headline, subline: d.subline, items: d.items, cta: d.cta, contact: true, photos: d.photo ? [d.photo.img] : [], logo: logo, brand: mktBrand() }, cv);
+      var up = await mktUpload(await mktBlob(cv), 'image'), j = await mktApi('fbPublish', { key: d.key, kind: 'photo', mediaUrl: up.secure_url, caption: d.caption, scheduleAt: String(mktTs(d.at)) });
+      if (j && j.success) { d.status = '\u2705 ' + (j.duplicate ? 'Already scheduled' : 'Scheduled'); okN++; } else { d.status = '\u274c ' + ((j && j.error) || 'Could not schedule'); failN++; lastErr = (j && j.error) || ''; if (/not allowed to publish|invalid or expired|not connected/i.test(lastErr)) { for (var k = i + 1; k < list.length; k++) list[k].status = ''; break; } }
+    } catch (e) { d.status = '\u274c ' + e.message; failN++; lastErr = e.message; }
+  }
+  _mkt.planBusy = false; await mktPlanDraw(); mktPlanSay((okN ? '\u2705 ' + okN + ' scheduled. ' : '') + (failN ? failN + ' need attention. ' + escapeHtml(backendHint(lastErr)) : 'Facebook will post them at the times shown. See them under Posted & scheduled.'), !!failN);
+}
+function mktPlanSay(t, err) { var m = mkEl('mktPlanMsg'); if (m) { m.innerHTML = t; m.style.color = err ? '#ff8a80' : 'var(--muted)'; } }
+
+// ── Posted & scheduled ──
+async function mktLoadPosts() {
+  var el = mkEl('mktPosts'); if (el) el.innerHTML = '<div style="color:var(--muted);font-size:0.8rem;">Loading\u2026</div>';
+  try { var j = await mktApi('fbPostsList', {}); if (j && j.success) _mkt.posts = j.posts || []; else if (el) { el.innerHTML = '<div style="color:#ff8a80;font-size:0.8rem;">' + escapeHtml(backendHint((j && j.error) || 'Could not load.')) + '</div>'; return; } }
+  catch (e) { if (el) { el.innerHTML = '<div style="color:#ff8a80;font-size:0.8rem;">Could not reach the server.</div>'; return; } }
+  mktPostsDraw();
+}
+function mktBadge(s) { var c = { Published: '#2e7d32', Scheduled: '#1565c0', Failed: '#c62828', Unknown: '#ef6c00', Sending: '#ef6c00', Deleted: '#616161' }[s] || '#616161'; return '<span class="mkt-badge" style="background:' + c + ';">' + escapeHtml(s) + '</span>'; }
+function mktPostsDraw() {
+  var el = mkEl('mktPosts'); if (!el) return; var rows = _mkt.posts;
+  if (!rows.length) { el.innerHTML = '<div style="color:var(--muted);font-size:0.82rem;padding:0.6rem 0;">No posts yet. Posts you publish or schedule here will be listed.</div>'; return; }
+  var fmt = function (iso) { var t = new Date(iso); return isNaN(t) ? '' : t.toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' }); };
+  el.innerHTML = '<table style="width:100%;min-width:640px;"><thead><tr><th>Created</th><th>Type</th><th>Status</th><th>Goes live</th><th>Description</th><th></th></tr></thead><tbody>' + rows.map(function (p, i) {
+    return '<tr><td style="white-space:nowrap;">' + escapeHtml(fmt(p.created)) + '<div style="font-size:0.68rem;color:var(--muted);">' + escapeHtml(p.by) + '</div></td><td>' + (p.kind === 'video' ? '\ud83c\udfac Video' : '\ud83d\uddbc Photo') + '</td><td>' + mktBadge(p.status) + (p.note && /Failed|Unknown/.test(p.status) ? '<div style="font-size:0.68rem;color:#ffb74d;max-width:16rem;">' + escapeHtml(p.note) + '</div>' : '') + '</td><td style="white-space:nowrap;">' + escapeHtml(p.status === 'Scheduled' ? fmt(p.scheduled) : '') + '</td><td style="max-width:22rem;font-size:0.78rem;">' + escapeHtml(p.caption.replace(/\s+/g, ' ').slice(0, 110)) + (p.caption.length > 110 ? '\u2026' : '') + '</td><td style="white-space:nowrap;">'
+      + (p.link ? '<a class="refresh-btn" style="text-decoration:none;" href="' + escapeHtml(p.link) + '" target="_blank" rel="noopener">View</a> ' : '') + (/Published|Scheduled/.test(p.status) ? '<button class="refresh-btn" style="color:#ef5350;" onclick="mktDeletePost(' + i + ')">Delete</button>' : '') + '</td></tr>';
+  }).join('') + '</tbody></table>';
+}
+async function mktDeletePost(i) {
+  var p = _mkt.posts[i]; if (!p) return; if (!confirm((p.status === 'Scheduled' ? 'Cancel and delete this scheduled post' : 'Delete this post from your Facebook Page') + '?\n\n' + p.caption.slice(0, 80) + '\u2026')) return;
+  try { var j = await mktApi('fbPostDelete', { key: p.key }); if (j && j.success) { showToast('Post deleted', 'gold'); await mktLoadPosts(); } else showToast(backendHint((j && j.error) || 'Could not delete'), 'red'); } catch (e) { showToast('Could not reach the server', 'red'); }
+}
+/* MKT-UI-END */
+
+/* GC-START */
+// Small helpers for the "post a confirmed booking to the group chat" window.
+function gcLS(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) {} return null; }
+function gcGroupName() { return gcLS('apGroupName') || 'Appetina Catering 2026'; }
+function gcAsk() { return gcLS('apGroupAsk') !== '0'; }
+/* GC-END */
+
+/* GC-POST-START */
+// ── Post a confirmed booking to the group chat, in the same form format the group uses ──
+var GC_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function gcList(v) { return String(v == null ? '' : v).split(/[,;\n]+/).map(function (x) { return x.trim(); }).filter(function (x) { return x && !/^(none|n\/a|-|--)$/i.test(x); }); }
+function gcFormat(b) {
+  var L = [], dk = repDateKey(b['Event Date']), tm = formatTime(b['Event Time']), mt = /^(\d{1,2}):(\d{2})\s*(AM|PM)$/i.exec(tm);
+  var pax = String(b['No. of Pax'] || '').replace(/[^0-9]/g, '');
+  L.push('\u2705 CONFIRMED \u00b7 ' + (b['Booking Ref'] || ''));
+  L.push('Date of Event: ' + (dk ? GC_MONTHS[+dk.slice(5, 7) - 1] + ' ' + (+dk.slice(8, 10)) + ', ' + dk.slice(0, 4) : ''));
+  L.push('Time: ' + (mt ? (+mt[1]) + (mt[2] === '00' ? '' : ':' + mt[2]) + mt[3].toUpperCase() : (tm === '--' ? '' : tm)));
+  L.push('Client Name: ' + (b['Client Name'] || ''));
+  L.push('Contact: ' + (b['Contact'] || ''));
+  L.push('Venue: ' + (b['Venue'] || ''));
+  L.push('No.Pax: ' + pax);
+  L.push('Color Motif: ' + (b['Color Motif'] || ''));
+  L.push('Occasion: ' + (b['Occasion'] || b['Event Type'] || ''));
+  L.push('', 'Name of Menus:');
+  ['Beef', 'Fish', 'Chicken', 'Veggie', 'Pasta', 'Desserts'].forEach(function (k) { gcList(b[k]).forEach(function (d) { L.push('1 ' + d); }); });
+  if (/^(yes|true|1)$/i.test(String(b['Lechon'] || '').trim())) L.push('1 Lechon');
+  var addons = []; try { addons = JSON.parse(b['Addon Orders'] || '[]') || []; } catch (e) { addons = []; }
+  addons.forEach(function (a) { var d = String(a && a.dish || '').trim(); if (!d) return; var pr = +a.price || 0; L.push(/free/i.test(d) ? d : (pr > 0 ? '1 ' + d : d + ' - free')); });
+  var notes = String(b['Special Notes'] || ''), extra = [];
+  notes.split(' | ').forEach(function (seg) {
+    var m = /^\s*(?:includes|also requested)\s*:\s*(.*)$/i.exec(seg);
+    if (m) gcList(m[1]).forEach(function (x) { L.push(x); }); else if (seg.trim()) extra.push(seg.trim());
+  });
+  gcList(b['Drinks']).forEach(function (d) { L.push(d); });
+  if (extra.length) L.push('', 'Notes: ' + extra.join(' | '));
+  return L.join('\n');
+}
+function gcCopy(text) {
+  try { if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text); } catch (e) {}
+  return new Promise(function (ok, no) { try { var t = document.createElement('textarea'); t.value = text; t.style.cssText = 'position:fixed;opacity:0;'; document.body.appendChild(t); t.select(); var r = document.execCommand('copy'); t.remove(); r ? ok() : no(); } catch (e) { no(e); } });
+}
+function gcPostOpen(ref) {
+  var b = (allBookings || []).find(function (x) { return x['Booking Ref'] === ref; });
+  if (!b) { showToast('Open a booking first', 'red'); return; }
+  var old = fbEl('gcPostOverlay'); if (old) old.remove();
+  var ov = document.createElement('div'); ov.id = 'gcPostOverlay';
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.65);z-index:99999;display:flex;align-items:flex-start;justify-content:center;padding:1rem;overflow-y:auto;';
+  var canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  ov.innerHTML = '<div style="background:var(--surface);border:1px solid var(--border2);border-radius:14px;max-width:560px;width:100%;margin:auto;padding:1.1rem 1.2rem 1.2rem;color:var(--text);box-shadow:0 20px 60px rgba(0,0,0,0.5);">'
+    + '<div style="display:flex;align-items:center;gap:0.6rem;margin-bottom:0.3rem;"><div style="font-family:\'Playfair Display\',serif;font-size:1.2rem;color:#6ea8ff;flex:1;">\ud83d\udcac Post to \u201c' + escapeHtml(gcGroupName()) + '\u201d</div><button class="refresh-btn" onclick="gcPostClose()">\u2715</button></div>'
+    + '<div style="font-size:0.78rem;color:var(--muted);margin-bottom:0.5rem;">This booking is confirmed. Copy the message, open the group chat and paste it. You can edit the text first.</div>'
+    + '<textarea id="gcPostText" class="entry-input" rows="16" style="width:100%;font-size:0.84rem;line-height:1.4;"></textarea>'
+    + '<div style="display:flex;gap:0.45rem;flex-wrap:wrap;margin-top:0.6rem;">'
+    + '<button id="gcCopyBtn" class="refresh-btn" style="background:var(--gold);color:#1a1209;border-color:var(--gold);font-weight:600;" onclick="gcPostCopy()">\ud83d\udccb Copy message</button>'
+    + (canShare ? '<button class="refresh-btn" onclick="gcPostShare()">\ud83d\udce4 Share\u2026</button>' : '')
+    + '<a class="refresh-btn" href="https://www.messenger.com/" target="_blank" rel="noopener" style="text-decoration:none;">\ud83d\udcac Open Messenger</a></div>'
+    + '<label style="display:flex;gap:0.4rem;align-items:center;margin-top:0.7rem;font-size:0.76rem;color:var(--muted);"><input type="checkbox" id="gcAskChk" ' + (gcAsk() ? 'checked' : '') + ' onchange="gcLS(\'apGroupAsk\', this.checked ? \'1\' : \'0\')"/> Ask me after confirming a booking</label></div>';
+  document.body.appendChild(ov); fbEl('gcPostText').value = gcFormat(b);
+}
+function gcPostClose() { var o = fbEl('gcPostOverlay'); if (o) o.remove(); }
+function gcPostCopy() {
+  var t = fbEl('gcPostText').value, btn = fbEl('gcCopyBtn');
+  Promise.resolve(gcCopy(t)).then(function () { if (btn) btn.textContent = '\u2713 Copied'; showToast('Copied. Paste it in the group chat.', 'green'); }, function () { showToast('Could not copy. Select the text and press Ctrl+C.', 'red'); });
+}
+function gcPostShare() { var t = fbEl('gcPostText').value; try { navigator.share({ text: t }).catch(function () {}); } catch (e) {} }
+function gcBtnUpdate(b) { var el = document.getElementById('gcBtn'); if (el) el.style.display = (b && (b['Status'] === 'Confirmed' || b['Status'] === 'Done')) ? 'inline-flex' : 'none'; }
+function gcAfterConfirm(ref) { if (gcAsk()) setTimeout(function () { gcPostOpen(ref); }, 450); }
+/* GC-POST-END */
 
 function fbOpen() {
   if (!roleAtLeast('manager')) { showToast('Manager login required', 'red'); return; }
@@ -8959,6 +9468,7 @@ function updateShareButtons(b) {
   var fbBtn   = document.getElementById('fbBtn');
 
   var isConfirmed = b && (b['Status'] === 'Confirmed' || b['Status'] === 'Done');
+  try { gcBtnUpdate(b); } catch (e) {}
 
   if (isConfirmed) {
     // Google Calendar
