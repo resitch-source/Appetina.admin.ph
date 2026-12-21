@@ -7812,8 +7812,12 @@ function nbBuildPayload(r, cfg, ref) {          // same defaults the New booking
 var MKT_PAL = {
   espresso: { name: 'Espresso & gold', bg: '#17100a', panel: '#2a1c0e', ink: '#f5ede2', sub: '#d9c7ad', accent: '#C9A84C', onAccent: '#1a1209' },
   cream:    { name: 'Cream & brown',   bg: '#f5ede2', panel: '#ffffff', ink: '#2a1a0c', sub: '#6b5239', accent: '#8B4513', onAccent: '#ffffff' },
-  emerald:  { name: 'Emerald & gold',  bg: '#0f1f1a', panel: '#16302a', ink: '#f1ede2', sub: '#bcd0c6', accent: '#d9b76a', onAccent: '#10201a' }
+  emerald:  { name: 'Emerald & gold',  bg: '#0f1f1a', panel: '#16302a', ink: '#f1ede2', sub: '#bcd0c6', accent: '#d9b76a', onAccent: '#10201a' },
+  wine:     { name: 'Wine & gold',     bg: '#25101a', panel: '#3a1826', ink: '#f8ebe4', sub: '#dcbfb5', accent: '#d4af6a', onAccent: '#2a1008' },
+  noel:     { name: 'Christmas green & red', bg: '#0e2619', panel: '#173a27', ink: '#f6efe1', sub: '#c3d6c8', accent: '#d6453d', onAccent: '#ffffff' },
+  blush:    { name: 'Blush & rose',    bg: '#fbeeec', panel: '#ffffff', ink: '#4a1d28', sub: '#8a5a62', accent: '#b03a5a', onAccent: '#ffffff' }
 };
+var MKT_BOOK_URL = 'https://resitch-source.github.io/Appetina.MobileApps/', MKT_BOOK_SHOW = 'resitch-source.github.io/Appetina.MobileApps';
 var MKT_SERIF = '"Playfair Display", Georgia, "Times New Roman", serif', MKT_SANS = '"DM Sans", "Segoe UI", Arial, sans-serif';
 function mktRR(ctx, x, y, w, h, r) { r = Math.min(r, w / 2, h / 2); ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
 function mktCover(ctx, img, x, y, w, h) { var r = Math.max(w / img.width, h / img.height), sw = w / r, sh = h / r; ctx.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, x, y, w, h); }
@@ -7853,8 +7857,8 @@ function mktPill(ctx, text, P, x, y, align) {
   ctx.font = '600 32px ' + MKT_SANS; var tw = ctx.measureText(text).width, w = tw + 76, h = 76, px = align === 'center' ? x - w / 2 : x;
   ctx.fillStyle = P.accent; mktRR(ctx, px, y, w, h, h / 2); ctx.fill(); ctx.fillStyle = P.onAccent; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(text, px + 38, y + h / 2 + 1); ctx.textBaseline = 'alphabetic'; return { w: w, h: h };
 }
-function mktContactText(s) { var b = s.brand || {}, p = []; if (b.phone) p.push('Call or message ' + b.phone); if (b.fb) p.push(b.fb); return p.join('   \u00b7   '); }
-function mktDrawContact(ctx, s, color, x, y, align) { var t = mktContactText(s); if (!s.contact || !t) return 0; ctx.font = '400 27px ' + MKT_SANS; ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = 'alphabetic'; ctx.fillText(t, x, y); return 27; }
+function mktContactText(s) { var b = s.brand || {}, p = []; if (b.phone) p.push(b.phone); p.push('Book online: ' + MKT_BOOK_SHOW); return p.join('   \u00b7   '); }
+function mktDrawContact(ctx, s, color, x, y, align) { var t = mktContactText(s); if (!s.contact || !t) return 0; var z = 27; ctx.font = '400 ' + z + 'px ' + MKT_SANS; while (z > 18 && ctx.measureText(t).width > 940) { z--; ctx.font = '400 ' + z + 'px ' + MKT_SANS; } ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = 'alphabetic'; ctx.fillText(t, x, y); return 27; }
 function mktDrawLines(ctx, lines, x, y, lh, align) { ctx.textAlign = align; ctx.textBaseline = 'alphabetic'; lines.forEach(function (l, i) { ctx.fillText(l, x, y + i * lh); }); }
 
 function mktTplHero(ctx, W, H, P, s) {
@@ -7915,6 +7919,82 @@ function mktTplCollage(ctx, W, H, P, s) {
   if (s.subline) { var sf = mktFit(ctx, s.subline, function (z) { return '400 ' + z + 'px ' + MKT_SANS; }, maxW, 1, 30, 22); ctx.fillStyle = P.sub; mktDrawLines(ctx, sf.lines, W / 2, y + sf.size, sf.size * 1.3, 'center'); }
   var by = H - 40; if (s.contact && mktContactText(s)) mktDrawContact(ctx, s, P.sub, W / 2, by, 'center');
 }
+// ── More designs: split, quote, steps, promo, checklist ──
+function mktStar(ctx, cx, cy, r) { ctx.beginPath(); for (var i = 0; i < 10; i++) { var a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; ctx.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } ctx.closePath(); ctx.fill(); }
+// Bottom block shared by the centered designs: button, then contact line. Returns the y that content must stay above.
+function mktFooter(ctx, W, H, P, s, subColor) {
+  var by = H - 62, top = H - 62;
+  if (s.contact && mktContactText(s)) { mktDrawContact(ctx, s, subColor, W / 2, by, 'center'); by -= 27 + 26; top = by; }
+  if (s.cta) { mktPill(ctx, s.cta, P, W / 2, by - 76, 'center'); top = by - 76; }
+  return top - 30;
+}
+function mktTplSplit(ctx, W, H, P, s) {
+  mktBg(ctx, W, H, P); var ph = Math.round(H * (H > 1100 ? 0.5 : 0.42));
+  ctx.save(); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(W, 0); ctx.lineTo(W, ph - 70); ctx.lineTo(0, ph + 50); ctx.closePath(); ctx.clip();
+  if (s.photos[0]) mktCover(ctx, s.photos[0], 0, 0, W, ph + 50);
+  else { ctx.fillStyle = P.panel; ctx.fillRect(0, 0, W, ph + 50); ctx.strokeStyle = hexA(P.accent, 0.35); ctx.lineWidth = 3; [170, 280, 390].forEach(function (r) { ctx.beginPath(); ctx.arc(W * 0.7, ph * 0.45, r, 0, 7); ctx.stroke(); }); }
+  ctx.restore();
+  ctx.strokeStyle = P.accent; ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(0, ph + 58); ctx.lineTo(W, ph - 62); ctx.stroke();
+  mktMark(ctx, s, P, 48, 44, 340, 112, 'left');
+  var x = 80, maxW = W - 160, y = ph + 112;
+  var hf = mktFit(ctx, s.headline, function (z) { return '700 ' + z + 'px ' + MKT_SERIF; }, maxW, 2, 72, 40); ctx.fillStyle = P.ink; mktDrawLines(ctx, hf.lines, x, y + hf.size * 0.92, hf.size * 1.12, 'left'); y += hf.lines.length * hf.size * 1.12 + 16;
+  if (s.subline) { var sf = mktFit(ctx, s.subline, function (z) { return '400 ' + z + 'px ' + MKT_SANS; }, maxW, 2, 32, 24); ctx.fillStyle = P.sub; mktDrawLines(ctx, sf.lines, x, y + sf.size, sf.size * 1.38, 'left'); }
+  var by = H - 62; if (s.contact && mktContactText(s)) { mktDrawContact(ctx, s, P.sub, x, by, 'left'); by -= 27 + 26; }
+  if (s.cta) mktPill(ctx, s.cta, P, x, by - 76, 'left');
+}
+function mktTplQuote(ctx, W, H, P, s) {
+  mktBg(ctx, W, H, P); ctx.strokeStyle = P.accent; ctx.lineWidth = 2; mktRR(ctx, 40, 40, W - 80, H - 80, 10); ctx.stroke();
+  var mk = mktMark(ctx, s, P, W / 2, 84, 380, 112, 'center'), y = mk.y + mk.h + 34, limit = mktFooter(ctx, W, H, P, s, P.sub);
+  ctx.fillStyle = P.accent; for (var i = 0; i < 5; i++) mktStar(ctx, W / 2 + (i - 2) * 64, y + 26, 24); y += 70;
+  ctx.font = '700 200px ' + MKT_SERIF; ctx.fillStyle = hexA(P.accent, 0.5); ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillText('\u201c', W / 2, y + 120); y += 96;
+  var attr = String(s.subline || '').trim(), room = limit - y - (attr ? 70 : 0), maxW = W - 220, hf = mktFit(ctx, s.headline, function (z) { return '600 ' + z + 'px ' + MKT_SERIF; }, maxW, 8, 60, 30);
+  while (hf.lines.length * hf.size * 1.3 > room && hf.size > 28) hf = mktFit(ctx, s.headline, function (z) { return '600 ' + z + 'px ' + MKT_SERIF; }, maxW, 8, hf.size - 2, 26);
+  var used = hf.lines.length * hf.size * 1.3, sy = y + Math.max(0, (room - used) / 2); ctx.fillStyle = P.ink; mktDrawLines(ctx, hf.lines, W / 2, sy + hf.size, hf.size * 1.3, 'center');
+  if (attr) { ctx.font = '500 30px ' + MKT_SANS; ctx.fillStyle = P.accent; ctx.textAlign = 'center'; ctx.fillText('\u2014 ' + attr, W / 2, sy + used + 56); }
+}
+function mktTplSteps(ctx, W, H, P, s) {
+  mktBg(ctx, W, H, P); var mk = mktMark(ctx, s, P, W / 2, 62, 380, 112, 'center'), y = mk.y + mk.h + 34, maxW = W - 180, limit = mktFooter(ctx, W, H, P, s, P.sub);
+  var hf = mktFit(ctx, s.headline, function (z) { return '700 ' + z + 'px ' + MKT_SERIF; }, maxW, 2, 76, 42); ctx.fillStyle = P.ink; mktDrawLines(ctx, hf.lines, W / 2, y + hf.size * 0.95, hf.size * 1.12, 'center'); y += hf.lines.length * hf.size * 1.12 + 12;
+  if (s.subline) { var sf = mktFit(ctx, s.subline, function (z) { return '400 ' + z + 'px ' + MKT_SANS; }, maxW, 2, 32, 24); ctx.fillStyle = P.sub; mktDrawLines(ctx, sf.lines, W / 2, y + sf.size, sf.size * 1.38, 'center'); y += sf.lines.length * sf.size * 1.38 + 8; }
+  y += 18; var items = mktItemsOf(s.items).slice(0, 5), n = Math.max(1, items.length), rh = Math.min(170, (limit - y) / n), r = Math.max(26, Math.min(44, rh * 0.3)), x0 = 120;
+  items.forEach(function (it, i) {
+    var cy = y + rh * i + rh / 2;
+    if (i < n - 1) { ctx.strokeStyle = hexA(P.accent, 0.45); ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(x0, cy + r + 6); ctx.lineTo(x0, cy + rh - r - 6); ctx.stroke(); }
+    ctx.fillStyle = P.accent; ctx.beginPath(); ctx.arc(x0, cy, r, 0, 7); ctx.fill();
+    ctx.fillStyle = P.onAccent; ctx.font = '700 ' + Math.round(r * 1.05) + 'px ' + MKT_SERIF; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(i + 1), x0, cy + 2); ctx.textBaseline = 'alphabetic';
+    var f = mktFit(ctx, it, function (q) { return '500 ' + q + 'px ' + MKT_SANS; }, W - x0 - r - 60 - 90, 2, 40, 24); ctx.fillStyle = P.ink; ctx.textAlign = 'left';
+    var th = f.lines.length * f.size * 1.25; mktDrawLines(ctx, f.lines, x0 + r + 34, cy - th / 2 + f.size * 0.95, f.size * 1.25, 'left');
+  });
+}
+function mktTplPromo(ctx, W, H, P, s) {
+  if (s.photos[0]) mktCover(ctx, s.photos[0], 0, 0, W, H); else mktBg(ctx, W, H, P);
+  var g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, 'rgba(10,6,3,0.55)'); g.addColorStop(0.45, 'rgba(10,6,3,0.5)'); g.addColorStop(1, 'rgba(10,6,3,0.92)'); if (s.photos[0]) { ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
+  mktMark(ctx, s, P, 56, 52, 340, 112, 'left');
+  var items = mktItemsOf(s.items), b0 = items[0], b1 = items[1];
+  if (b0) {
+    var cx = W - 200, cy = 250, R = 150; ctx.save(); ctx.translate(cx, cy); ctx.rotate(-0.14); ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 24; ctx.fillStyle = P.accent; ctx.beginPath(); ctx.arc(0, 0, R, 0, 7); ctx.fill(); ctx.shadowColor = 'transparent';
+    ctx.strokeStyle = P.onAccent; ctx.globalAlpha = 0.45; ctx.lineWidth = 3; ctx.setLineDash([2, 10]); ctx.beginPath(); ctx.arc(0, 0, R - 14, 0, 7); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    var bf = mktFit(ctx, b0, function (z) { return '700 ' + z + 'px ' + MKT_SERIF; }, R * 1.55, b1 ? 2 : 3, 60, 26); ctx.fillStyle = P.onAccent; ctx.textAlign = 'center';
+    var bh = bf.lines.length * bf.size * 1.08, by0 = -bh / 2 - (b1 ? 16 : 0) + bf.size * 0.85; mktDrawLines(ctx, bf.lines, 0, by0, bf.size * 1.08, 'center');
+    if (b1) { var sf2 = mktFit(ctx, b1, function (z) { return '500 ' + z + 'px ' + MKT_SANS; }, R * 1.55, 2, 26, 18); ctx.fillStyle = P.onAccent; mktDrawLines(ctx, sf2.lines, 0, bh / 2 + 18 + sf2.size * 0.6, sf2.size * 1.2, 'center'); }
+    ctx.restore();
+  }
+  var limit = mktFooter(ctx, W, H, P, s, 'rgba(255,246,230,0.8)'), maxW = W - 160, hf = mktFit(ctx, s.headline, function (z) { return '700 ' + z + 'px ' + MKT_SERIF; }, maxW, 3, 104, 48), hh = hf.lines.length * hf.size * 1.1;
+  var sf = s.subline ? mktFit(ctx, s.subline, function (z) { return '400 ' + z + 'px ' + MKT_SANS; }, maxW, 2, 36, 26) : null, sh = sf ? sf.lines.length * sf.size * 1.38 + 22 : 0, y = limit - hh - sh - 10;
+  ctx.font = '700 ' + hf.size + 'px ' + MKT_SERIF; ctx.fillStyle = '#fff6e6'; mktDrawLines(ctx, hf.lines, W / 2, y + hf.size * 0.92, hf.size * 1.1, 'center'); if (sf) { ctx.font = '400 ' + sf.size + 'px ' + MKT_SANS; ctx.fillStyle = 'rgba(255,246,230,0.9)'; mktDrawLines(ctx, sf.lines, W / 2, y + hh + 22 + sf.size * 0.9, sf.size * 1.38, 'center'); }
+}
+function mktTplTips(ctx, W, H, P, s) {
+  mktBg(ctx, W, H, P); var mk = mktMark(ctx, s, P, W / 2, 62, 380, 112, 'center'), y = mk.y + mk.h + 34, maxW = W - 180, limit = mktFooter(ctx, W, H, P, s, P.sub);
+  var hf = mktFit(ctx, s.headline, function (z) { return '700 ' + z + 'px ' + MKT_SERIF; }, maxW, 2, 76, 42); ctx.fillStyle = P.ink; mktDrawLines(ctx, hf.lines, W / 2, y + hf.size * 0.95, hf.size * 1.12, 'center'); y += hf.lines.length * hf.size * 1.12 + 12;
+  if (s.subline) { var sf = mktFit(ctx, s.subline, function (z) { return '400 ' + z + 'px ' + MKT_SANS; }, maxW, 2, 32, 24); ctx.fillStyle = P.sub; mktDrawLines(ctx, sf.lines, W / 2, y + sf.size, sf.size * 1.38, 'center'); y += sf.lines.length * sf.size * 1.38 + 8; }
+  y += 14; var ch = limit - y; ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.18)'; ctx.shadowBlur = 22; ctx.shadowOffsetY = 6; ctx.fillStyle = P.panel; mktRR(ctx, 80, y, W - 160, ch, 28); ctx.fill(); ctx.restore(); ctx.strokeStyle = hexA(P.accent, 0.6); ctx.lineWidth = 2; mktRR(ctx, 80, y, W - 160, ch, 28); ctx.stroke();
+  var items = mktItemsOf(s.items).slice(0, 6), n = Math.max(1, items.length), rh = Math.min(150, (ch - 40) / n), r = Math.max(20, Math.min(32, rh * 0.26)), top = y + (ch - rh * n) / 2;
+  items.forEach(function (it, i) {
+    var cy = top + rh * i + rh / 2, cx = 80 + 70; ctx.fillStyle = P.accent; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fill();
+    ctx.strokeStyle = P.onAccent; ctx.lineWidth = Math.max(4, r * 0.18); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(cx - r * 0.42, cy + r * 0.02); ctx.lineTo(cx - r * 0.1, cy + r * 0.34); ctx.lineTo(cx + r * 0.46, cy - r * 0.32); ctx.stroke();
+    var f = mktFit(ctx, it, function (q) { return '500 ' + q + 'px ' + MKT_SANS; }, W - 160 - 70 - r - 60 - 40, 2, 38, 24); ctx.fillStyle = P.ink; ctx.textAlign = 'left'; var th = f.lines.length * f.size * 1.25; mktDrawLines(ctx, f.lines, cx + r + 28, cy - th / 2 + f.size * 0.95, f.size * 1.25, 'left');
+  });
+}
 // Draws the finished post picture onto `canvas`. spec: {tpl, fmt, pal, headline, subline, items, cta, contact, photos:[Image], logo:Image|null, brand:{name,phone,fb}}
 async function mktCompose(spec, canvas) {
   var W = 1080, H = spec.fmt === 'square' ? 1080 : 1350, P = MKT_PAL[spec.pal] || MKT_PAL.espresso;
@@ -7922,7 +8002,7 @@ async function mktCompose(spec, canvas) {
   try { await Promise.all([document.fonts.load('700 48px "Playfair Display"'), document.fonts.load('600 28px "DM Sans"'), document.fonts.load('500 28px "DM Sans"'), document.fonts.load('400 28px "DM Sans"')]); } catch (e) {}
   var s = Object.assign({ photos: [], headline: '', subline: '', items: '', cta: '', contact: true }, spec);
   s.headline = String(s.headline || '').trim() || (s.brand && s.brand.name) || 'Appetina Catering';
-  (s.tpl === 'frame' ? mktTplFrame : s.tpl === 'menu' ? mktTplMenu : s.tpl === 'collage' ? mktTplCollage : mktTplHero)(ctx, W, H, P, s);
+  ({ frame: mktTplFrame, menu: mktTplMenu, collage: mktTplCollage, split: mktTplSplit, quote: mktTplQuote, steps: mktTplSteps, promo: mktTplPromo, tips: mktTplTips }[s.tpl] || mktTplHero)(ctx, W, H, P, s);
   return canvas;
 }
 
@@ -7940,7 +8020,7 @@ function mktSeason(now) {
   return { head: 'Every celebration deserves great food', body: 'Birthdays, christenings, company events and reunions: tell us the date and we will take it from there.' };
 }
 function mktCaption(type, f, brand, now) {
-  f = f || {}; brand = brand || {}; var items = mktItemsOf(f.items).map(function (i) { return '\u2022 ' + i; }).join('\n'), cta = f.cta || 'Message us to book your date', head = String(f.headline || '').trim(), sub = String(f.subline || '').trim(), parts;
+  f = f || {}; brand = brand || {}; var items = mktItemsOf(f.items).map(function (i) { return '\u2022 ' + i; }).join('\n'), cta = f.cta || 'Message us to book your date', head = String(f.headline || '').trim(), sub = String(f.story || f.subline || '').trim(), parts;
   var contact = [brand.phone ? '\ud83d\udcde ' + brand.phone : '', brand.fb ? '\ud83d\udc4d ' + brand.fb : '', brand.address ? '\ud83d\udccd ' + brand.address : ''].filter(Boolean).join('\n');
   if (type === 'package') parts = ['\ud83c\udf89 ' + (head || 'Catering packages for every celebration'), sub || 'Choose the number of guests and we take care of the rest: menu, setup and service.', items && 'Our packages:\n' + items, 'Want a quote for your date? ' + cta + '.'];
   else if (type === 'booking') parts = ['\ud83d\udcc5 ' + (head || 'Is your date still open?'), sub || 'Weddings, birthdays, corporate events, Christmas parties and more. Tell us your date and number of guests and we will send you a quote.', items && items, cta + '.'];
@@ -7948,7 +8028,7 @@ function mktCaption(type, f, brand, now) {
   else if (type === 'holiday') { var se = mktSeason(now); parts = ['\ud83c\udf84 ' + (head || se.head), sub || se.body, items && 'Popular on our holiday tables:\n' + items, cta + '.']; }
   else if (type === 'video') parts = ['\ud83c\udfac ' + (head || 'A peek behind the scenes'), sub || 'Fresh ingredients, careful preparation and a team that loves what it does. This is how your celebration comes together.', cta + '.'];
   else parts = ['\ud83c\udf7d ' + (head || 'Fresh from our kitchen'), sub, items && 'On the menu:\n' + items, 'Prepared fresh and served with care, just the way your guests will remember it.', cta + '.'];
-  var body = parts.filter(Boolean).join('\n\n');
+  var body = parts.filter(Boolean).join('\n\n') + '\n\n\ud83d\udcf2 Book online: ' + MKT_BOOK_URL;
   return body + (contact ? '\n\n' + contact : '') + (f.tags === false ? '' : '\n\n' + mktHashtags(brand));
 }
 // ── Weekly plan: seven ready-to-review posts built from the menu and packages ──
@@ -7969,7 +8049,7 @@ function mktPlan(cfg, brand, now, weekSeed) {
   if (catPick) T.push({ topic: 'Menu spotlight', tpl: 'menu', pal: 'emerald', headline: catHead[catPick.c], subline: '', items: catPick.list, capType: 'menu', hour: 18 });
   T.push({ topic: 'Booking call', tpl: 'hero', pal: 'espresso', headline: 'Is your date still open?', subline: 'Weddings \u00b7 Birthdays \u00b7 Corporate \u00b7 Holiday parties', cta: 'Message us to book', items: [], capType: 'booking', hour: 19 });
   T.push({ topic: 'Services', tpl: 'menu', pal: 'cream', headline: 'Catering for Every Occasion', subline: 'One team. Every kind of celebration.', items: ['Weddings and debuts', 'Birthdays and christenings', 'Corporate lunches and seminars', 'Holiday and Christmas parties', 'School and community events'], capType: 'booking', hour: 11 });
-  T.push({ topic: 'Planning tip', tpl: 'hero', pal: 'emerald', headline: 'Planning tip: book early', subline: 'Lock in your date 4 to 6 weeks ahead for the best choice of menu and schedule.', cta: 'Check our availability', items: [], capType: 'booking', hour: 18 });
+  T.push({ topic: 'Planning tip', tpl: 'tips', pal: 'emerald', headline: 'Planning tip: book early', subline: 'Lock in your date 4 to 6 weeks ahead.', cta: 'Check our availability', items: ['Pick your date and venue', 'Estimate your guest count', 'Choose your package and menu', 'Message us to reserve your date'], capType: 'booking', hour: 18 });
   T.push({ topic: 'Season', tpl: 'hero', pal: 'espresso', headline: se.head, subline: se.body, cta: 'Book your celebration', items: [], capType: 'holiday', hour: 19 });
   var out = []; for (var i = 0; i < 7; i++) {
     var t = T[i % T.length], d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1 + i, t.hour, 0, 0), p2 = function (n) { return (n < 10 ? '0' : '') + n; };
@@ -7978,12 +8058,111 @@ function mktPlan(cfg, brand, now, weekSeed) {
   }
   return out;
 }
+// ── One-year marketing plan: 4 posts a month, each with a design, picture text and description ──
+var MKT_MONTHS = [
+  ['January', 'New year, new celebrations'], ['February', 'Love and weddings'], ['March', 'Graduation season'], ['April', 'Summer and reunions'],
+  ['May', 'Mothers, fiestas and milestones'], ['June', 'Weddings and fathers'], ['July', 'Fresh and healthy'], ['August', 'Filipino favorites and teams'],
+  ['September', 'The Ber months begin'], ['October', 'Teachers and early Christmas'], ['November', 'Gatherings and Christmas parties'], ['December', 'The Christmas feast']
+];
+var MKT_TPL_NAMES = { hero: 'Photo hero', frame: 'Framed photo', menu: 'Menu card', collage: 'Collage', split: 'Split photo', quote: 'Quote card', steps: 'Steps', promo: 'Promo badge', tips: 'Checklist' };
+var MKT_SERVICES = ['Weddings and debuts', 'Birthdays and christenings', 'Corporate lunches and seminars', 'Holiday and Christmas parties', 'School and community events'];
+var MKT_PREP = ['Date and start time', 'Venue address', 'Number of guests', 'Color motif and occasion'];
+// [month, day, hour, topic, design, colors, description type, headline, second line, list lines, button, description, menu source]
+var MKT_YEAR = [
+  [1, 3, 18, 'Plan your year', 'hero', 'espresso', 'booking', 'Plan your year of celebrations', 'Birthdays, debuts, weddings and company events: pick your date early.', [], 'Check our availability', 'A new year brings new milestones. Whether it is a birthday, a debut, a wedding or a company event, choose your date early so you get the schedule you want. Send us your date and number of guests and we will prepare a quote.'],
+  [1, 10, 11, 'Packages', 'menu', 'cream', 'package', 'Packages for Every Celebration', 'Choose your guest count. We handle the rest.', ['Small family gatherings', 'Birthdays and christenings', 'Weddings and large events'], 'Get a quote', 'From small family gatherings to big celebrations, our packages cover the menu, setup and service so you can enjoy your guests. Pick the size that fits and we will do the rest.', 'pkg'],
+  [1, 17, 18, 'Menu: beef', 'menu', 'emerald', 'menu', 'Beef lovers, this one is for you', 'Tender, savory and always requested', ['Beef Steak Filipino', 'Beef Lasagna'], 'Book your date', 'Slow-cooked, tender and full of flavor. Our beef dishes are among the most requested for weddings, birthdays and office parties.', 'cat:beef'],
+  [1, 24, 11, 'Planning checklist', 'tips', 'cream', 'booking', 'Planning an event? Start here', 'Four easy steps before you book.', ['Pick your date and venue', 'Estimate your guest count', 'Choose your menu and package', 'Message us to confirm your date'], 'Book online', 'Good events start with a simple plan. Decide the date, the venue and the guest count, then tell us. We will help you choose the menu and package that fit.'],
+  [2, 3, 18, 'Valentine week', 'hero', 'blush', 'holiday', 'Celebrate the people you love', 'Anniversary dinners and family gatherings, catered with care.', [], 'Book your celebration', 'Valentine week is for the people who matter most. Let us take care of the food for your anniversary dinner, family gathering or surprise celebration.'],
+  [2, 10, 11, 'Wedding checklist', 'tips', 'wine', 'booking', 'Getting married this year?', 'A short checklist before you book your caterer.', ['Lock your venue and date first', 'Know your guest count', 'Decide your menu and drinks', 'Reserve your caterer early'], 'Check our availability', 'Wedding season is close. Once your venue and date are set, reserve your caterer so the menu and schedule are settled long before the big day.'],
+  [2, 17, 18, 'Crowd favorites', 'menu', 'espresso', 'menu', 'Our Crowd Favorites', 'Loved at every celebration', ['Beef Steak Filipino', 'Fish Fillet Mango Sauce', 'Buttered Chicken', 'Beef Lasagna', 'Chopsuey with Quail Egg'], 'Book your date', 'These dishes keep coming back to our clients\' tables. Choose your favorites and we will prepare them fresh for your guests.', 'fav'],
+  [2, 24, 11, 'Our promise', 'quote', 'cream', 'booking', 'Fresh food. Careful service. A celebration you can enjoy.', 'Our promise to you', [], 'Book online', 'Every event is different, but our promise is the same: fresh food, careful service and a team that takes care of the details so you can enjoy your guests.'],
+  [3, 3, 18, 'Graduation season', 'hero', 'espresso', 'booking', 'Graduation season is here', 'Celebrate the big day with food everyone will remember.', [], 'Book your graduation party', 'Years of hard work deserve a proper celebration. Let us handle the food for your graduation lunch or party while the family enjoys the day.'],
+  [3, 10, 11, 'Packages', 'menu', 'cream', 'package', 'Packages for Every Celebration', 'Choose your guest count. We handle the rest.', ['Small family gatherings', 'Birthdays and christenings', 'Weddings and large events'], 'Get a quote', 'Tell us how many guests you expect and we will recommend the package that fits your event and budget.', 'pkg'],
+  [3, 17, 18, 'Menu: pasta', 'menu', 'emerald', 'menu', 'Pasta for the whole crowd', 'A hit with kids and grown-ups', ['Beef Lasagna'], 'Book your date', 'Pasta is the dish that makes every table happy. Ask us about our pasta choices for your next gathering.', 'cat:pasta'],
+  [3, 24, 11, 'How to book', 'steps', 'wine', 'booking', 'Book your date in 3 steps', 'Simple, fast and no stress.', ['Choose your date and guest count', 'Send your details through our booking page', 'We confirm and prepare your menu'], 'Book online', 'Booking with Appetina is simple. Pick your date, send your details online, and we will confirm and take it from there.'],
+  [4, 3, 18, 'Summer reunions', 'hero', 'emerald', 'booking', 'Summer reunions made easy', 'Family and barkada get-togethers, catered so everyone can relax.', [], 'Book your reunion', 'Summer is the season of reunions. Spend the day with your family and friends while we take care of the food.'],
+  [4, 10, 11, 'Holy Week reminder', 'quote', 'cream', 'booking', 'Planning around Holy Week? Book early so your date is secure.', 'A friendly reminder from Appetina', [], 'Check our availability', 'Schedules fill up around Holy Week and the summer break. If you are planning a gathering, send us your date early so we can reserve it.'],
+  [4, 17, 18, 'Menu: chicken', 'menu', 'espresso', 'menu', 'Chicken dishes everyone loves', 'Comfort food for every age', ['Buttered Chicken with Lumpia Shanghai'], 'Book your date', 'Juicy, flavorful and easy to love. Our chicken dishes are a safe choice for guests of every age.', 'cat:chicken'],
+  [4, 24, 11, 'Our services', 'menu', 'cream', 'booking', 'Catering for Every Occasion', 'One team. Every kind of celebration.', MKT_SERVICES, 'Book online', 'Weddings, birthdays, company events, school programs and holiday parties: whatever you are celebrating, we can cater it.'],
+  [5, 3, 18, 'Mother\'s Day', 'hero', 'blush', 'holiday', 'Treat Mom to a feast she does not have to cook', 'Mother\'s Day gatherings, catered with love.', [], 'Book your celebration', 'Mothers do so much for everyone. This Mother\'s Day, let us do the cooking so she can sit at the table and enjoy the day.'],
+  [5, 10, 11, 'Fiesta season', 'hero', 'espresso', 'booking', 'Fiestas and Flores de Mayo gatherings', 'Feed your guests well and enjoy the celebration yourself.', [], 'Book your date', 'Fiesta and Flores de Mayo bring families and neighbors together. Let us prepare the food for your guests.'],
+  [5, 17, 18, 'Crowd favorites', 'menu', 'emerald', 'menu', 'Our Crowd Favorites', 'Loved at every celebration', ['Beef Steak Filipino', 'Fish Fillet Mango Sauce', 'Buttered Chicken', 'Beef Lasagna', 'Chopsuey with Quail Egg'], 'Book your date', 'Not sure what to serve? Start with the dishes our clients ask for again and again.', 'fav'],
+  [5, 24, 11, 'Wedding season', 'split', 'wine', 'booking', 'Wedding season is in full swing', 'Reserve your date before it is gone.', [], 'Check our availability', 'Weddings are happening all month. If you are planning yours, tell us your date and guest count and we will prepare your quote.'],
+  [6, 3, 18, 'Father\'s Day', 'hero', 'espresso', 'holiday', 'Dad deserves a great meal', 'Gather the family and let us handle the food.', [], 'Book your celebration', 'Celebrate Dad with a table full of his favorites. We cook and serve, you spend the day together.'],
+  [6, 10, 11, 'Independence Day', 'hero', 'emerald', 'booking', 'Celebrate Independence Day with great Filipino food', 'Reunions, company parties and community gatherings.', [], 'Book your date', 'Independence Day is a day to gather. Whether it is a company party or a community event, we can feed your crowd.'],
+  [6, 17, 18, 'Packages', 'menu', 'cream', 'package', 'Packages for Every Celebration', 'Choose your guest count. We handle the rest.', ['Small family gatherings', 'Birthdays and christenings', 'Weddings and large events'], 'Get a quote', 'Menu, setup and service in one package. Tell us your guest count and we will prepare your quote.', 'pkg'],
+  [6, 24, 11, 'Our promise', 'quote', 'cream', 'booking', 'Your guests will remember the food, and you will remember the day.', 'Our promise to you', [], 'Book online', 'We prepare every order fresh and take care of the details, so your celebration feels easy from the first call to the last plate.'],
+  [7, 3, 18, 'Nutrition Month', 'menu', 'emerald', 'menu', 'Garden-fresh favorites', 'Fresh and colorful on every table', ['Chopsuey with Quail Egg'], 'Book your date', 'July is Nutrition Month. Add colorful vegetable dishes to your menu so every guest finds something fresh to enjoy.', 'cat:veggie'],
+  [7, 10, 11, 'Family reunions', 'hero', 'cream', 'booking', 'Family reunion season', 'Big family, big appetite? We have you covered.', [], 'Book your reunion', 'Big families need big tables. Tell us how many are coming and we will prepare enough for everyone.'],
+  [7, 17, 18, 'Corporate events', 'hero', 'espresso', 'booking', 'Corporate lunches and seminars', 'Reliable catering for meetings, training days and team events.', [], 'Get a quote', 'Keep your team fed and focused. We cater meetings, trainings and company events with on-time service.'],
+  [7, 24, 11, 'Before you book', 'tips', 'wine', 'booking', 'What to prepare when you book', 'Have these ready and we can quote you faster.', MKT_PREP, 'Book online', 'Send us these four details and we can prepare your quote quickly. The sooner we know, the sooner we can reserve your date.'],
+  [8, 3, 18, 'Filipino favorites', 'menu', 'espresso', 'menu', 'Filipino Favorites', 'Buwan ng Wika on the table', ['Beef Steak Filipino', 'Fish Fillet Mango Sauce', 'Buttered Chicken', 'Chopsuey with Quail Egg'], 'Book your date', 'August is Buwan ng Wika. Celebrate with the Filipino dishes your guests grew up with.', 'fav'],
+  [8, 10, 11, 'Team events', 'hero', 'emerald', 'booking', 'Company anniversary or team event?', 'Keep everyone fed and happy with full catering service.', [], 'Get a quote', 'Anniversaries and team-building days go better with good food. We handle the menu, setup and service.'],
+  [8, 17, 18, 'Menu: desserts', 'menu', 'blush', 'menu', 'Sweet endings for your event', 'Finish the meal on a high note', ['Ask us about our dessert choices'], 'Book your date', 'A good dessert is what guests talk about on the way home. Ask us about sweet endings for your event.', 'cat:dessert'],
+  [8, 24, 11, 'Christmas reminder', 'promo', 'noel', 'booking', 'Reserve your Christmas party date early', 'Choose your date before the busy season.', ['Book early', 'Christmas parties'], 'Check our availability', 'The Christmas season is the busiest time of the year. Reserve your party date now and enjoy a stress-free December.'],
+  [9, 3, 18, 'Ber months', 'promo', 'noel', 'holiday', 'The Ber months are here!', 'Christmas party bookings are now open.', ['Now open', 'Christmas bookings'], 'Book your Christmas party', 'It is the first day of the Ber months, and Christmas party bookings are open. Choose your date and let us handle the food.'],
+  [9, 10, 11, 'Christenings', 'hero', 'cream', 'booking', 'Christenings and birthdays', 'Small celebrations deserve big flavor.', [], 'Book your date', 'Christenings and birthdays are special. We prepare a menu your family and guests will enjoy.'],
+  [9, 17, 18, 'Packages', 'menu', 'emerald', 'package', 'Packages for Every Celebration', 'Choose your guest count. We handle the rest.', ['Small family gatherings', 'Birthdays and christenings', 'Weddings and large events'], 'Get a quote', 'Pick a package for your guest count and we will handle the menu, setup and service.', 'pkg'],
+  [9, 24, 11, 'How to book', 'steps', 'espresso', 'booking', 'Book your date in 3 steps', 'Simple, fast and no stress.', ['Choose your date and guest count', 'Send your details through our booking page', 'We confirm and prepare your menu'], 'Book online', 'Three steps and your date is reserved. Our booking page is open anytime.'],
+  [10, 3, 18, 'Teachers\' Month', 'hero', 'espresso', 'booking', 'Honor your teachers with a feast', 'School programs and Teachers\' Day celebrations, catered.', [], 'Book your event', 'Teachers\' Month is a chance to say thank you. We cater school programs and celebrations of every size.'],
+  [10, 10, 11, 'Year-end company party', 'hero', 'emerald', 'booking', 'Planning a year-end company party?', 'Choose your date now for the best schedule.', [], 'Get a quote', 'Year-end parties are the biggest events on the calendar. Reserve your date and menu early.'],
+  [10, 17, 18, 'Crowd favorites', 'menu', 'wine', 'menu', 'Our Crowd Favorites', 'Loved at every celebration', ['Beef Steak Filipino', 'Fish Fillet Mango Sauce', 'Buttered Chicken', 'Beef Lasagna', 'Chopsuey with Quail Egg'], 'Book your date', 'Planning your party menu? Start with the dishes people love.', 'fav'],
+  [10, 24, 11, 'Family gatherings', 'hero', 'cream', 'booking', 'Gathering the family this All Saints weekend?', 'Plan ahead so you can spend the day with the people who matter.', [], 'Book your date', 'When the family comes together, the table is the center. Let us prepare the food so you can spend the time with your loved ones.'],
+  [11, 3, 18, 'Christmas parties', 'promo', 'noel', 'holiday', 'Book your Christmas party now', 'Offices, schools, families and barkadas welcome.', ['Book now', 'Christmas parties'], 'Check our availability', 'Christmas party season is here. Whether it is for your office, school or family, reserve your date and we will take care of the feast.'],
+  [11, 10, 11, 'Christmas packages', 'menu', 'noel', 'holiday', 'Christmas Party Packages', 'Pick your guest count and we handle the rest.', ['Small family gatherings', 'Birthdays and christenings', 'Weddings and large events'], 'Get a quote', 'Menu, setup and service in one Christmas package. Tell us your guest count for a quote.', 'pkg'],
+  [11, 17, 18, 'Menu: chicken', 'menu', 'espresso', 'menu', 'Chicken dishes everyone loves', 'Comfort food for every age', ['Buttered Chicken with Lumpia Shanghai'], 'Book your date', 'A Christmas party favorite: tender, flavorful chicken that every guest enjoys.', 'cat:chicken'],
+  [11, 24, 11, 'Noche Buena', 'hero', 'noel', 'holiday', 'Plan your Noche Buena', 'Spend Christmas Eve with family while we handle the feast.', [], 'Book your date', 'Christmas Eve is for family. Let us prepare the feast so you can enjoy the night without being in the kitchen.'],
+  [12, 3, 18, 'Christmas feast', 'hero', 'noel', 'holiday', 'Make Christmas effortless', 'Office parties, family reunions and holiday feasts.', [], 'Book your celebration', 'Christmas is here. Leave the cooking to us and enjoy your guests.'],
+  [12, 10, 11, 'Christmas menu', 'menu', 'noel', 'holiday', 'Popular on Christmas tables', 'Fresh from our kitchen', ['Beef Steak Filipino', 'Fish Fillet Mango Sauce', 'Buttered Chicken', 'Beef Lasagna', 'Chopsuey with Quail Egg'], 'Book your date', 'These dishes are popular for Christmas gatherings. Choose your favorites for your holiday table.', 'fav'],
+  [12, 17, 18, 'New Year\'s Eve', 'hero', 'espresso', 'holiday', 'Welcome the new year with a feast', 'Media Noche tables, catered with care.', [], 'Book your date', 'Start the new year with a full table. We prepare your Media Noche spread so you can celebrate with your family.'],
+  [12, 24, 11, 'Thank you', 'quote', 'wine', 'thanks', 'Thank you for trusting us with your celebrations this year.', 'Salamat po from the Appetina team', [], 'Book online', 'To every family and team who trusted us with their celebration this year: salamat po. We look forward to serving you again.']
+];
+function mktYearItems(e, cfg) {
+  var src = e[12], menus = cfg && cfg.menus, out = null;
+  if (src === 'fav') { var f = mktBestDishes(menus); if (f.length >= 3) out = f; }
+  else if (src === 'pkg') { var pk = ((cfg && cfg.packages) || []).filter(function (p) { return p.pax > 0 && p.price > 0; }).sort(function (a, b) { return a.pax - b.pax; }); if (pk.length) out = pk.slice(0, 5).map(function (p) { return p.pax + ' guests \u00b7 ' + mktPeso(p.price); }); }
+  else if (src && src.indexOf('cat:') === 0) { var l = ((menus && menus[src.slice(4)]) || []).map(function (d) { return d.name; }); if (l.length >= 2) out = l.slice(0, 6); }
+  return (out || e[9] || []).slice();
+}
+function mktYearDraft(e, cfg, brand, d, i) {
+  var items = mktYearItems(e, cfg), f = { headline: e[7], subline: e[8], items: items, cta: e[10], story: e[11], tags: true }, p2 = function (n) { return (n < 10 ? '0' : '') + n; };
+  return { id: 'y' + e[0] + '_' + i, key: 'PLAN' + Math.random().toString(36).slice(2, 10) + i, topic: e[3], tpl: e[4], tpl0: e[4], pal: e[5], fmt: 'portrait', headline: e[7], subline: e[8], items: items, cta: e[10], capType: e[6],
+    caption: mktCaption(e[6], f, brand, d), at: d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + 'T' + p2(d.getHours()) + ':00', include: true, photo: null };
+}
+function mktYearFor(month, now) {
+  now = now || new Date(); var y = now.getFullYear(), cut = now.getTime() + 16 * 60000;
+  var live = MKT_YEAR.some(function (e) { return e[0] === month && new Date(y, month - 1, e[1], e[2], 0, 0).getTime() > cut; });
+  return live ? y : y + 1;
+}
+// Posts of one month of the plan, dated in the coming occurrence of that month. Posts more than 30 days away are listed but not ticked.
+function mktYearPlan(cfg, brand, month, now) {
+  now = now || new Date(); var year = mktYearFor(month, now), out = [], far = now.getTime() + 29.5 * 86400000, cut = now.getTime() + 16 * 60000;
+  MKT_YEAR.forEach(function (e, i) {
+    if (e[0] !== month) return; var d = new Date(year, month - 1, e[1], e[2], 0, 0); if (d.getTime() < cut) return;
+    var dr = mktYearDraft(e, cfg, brand, d, i); if (d.getTime() > far) { dr.include = false; dr.note = 'Facebook can schedule only 30 days ahead. Open this month again within 30 days of this date.'; } out.push(dr);
+  });
+  return out;
+}
+function mktYearHtml(cfg, brand) {
+  function esc(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  var h = '<!doctype html><html><head><meta charset="utf-8"><title>Appetina one-year marketing plan</title><style>body{font:13px/1.45 "DM Sans",Arial,sans-serif;color:#2a1a0c;margin:24px;}h1{font:700 26px Georgia,serif;margin:0 0 4px;}h2{font:700 17px Georgia,serif;color:#7a5a12;margin:22px 0 4px;border-bottom:2px solid #C9A84C;padding-bottom:3px;page-break-after:avoid;}p{margin:0 0 8px;}table{width:100%;border-collapse:collapse;margin-bottom:6px;}th,td{border:1px solid #d8ccae;padding:5px 7px;vertical-align:top;text-align:left;}th{background:#f6efe0;font-size:12px;}tr{page-break-inside:avoid;}.m{page-break-inside:avoid;}.s{color:#6b5239;font-size:12px;}</style></head><body>'
+    + '<h1>Appetina Catering and Food Services</h1><p class="s">One-year marketing plan for the Facebook Page. Four posts a month. Every picture carries the logo, and every description includes the booking link ' + esc(MKT_BOOK_URL) + '</p>'
+    + '<p class="s">How to use it: open Marketing, then Weekly auto-plan, pick a month under One-year marketing plan, review the posts and schedule them. Facebook schedules up to 30 days ahead, so open the next month each month.</p>';
+  MKT_MONTHS.forEach(function (mo, mi) {
+    h += '<div class="m"><h2>' + (mi + 1) + '. ' + esc(mo[0]) + ': ' + esc(mo[1]) + '</h2><table><tr><th style="width:9%">Post on</th><th style="width:16%">Post</th><th style="width:12%">Design</th><th style="width:25%">On the picture</th><th>Description</th></tr>';
+    MKT_YEAR.forEach(function (e) { if (e[0] !== mi + 1) return; var it = mktYearItems(e, cfg); h += '<tr><td>' + esc(mo[0].slice(0, 3)) + ' ' + e[1] + '<br>' + (e[2] > 12 ? (e[2] - 12) + ' PM' : e[2] + ' AM') + '</td><td><b>' + esc(e[3]) + '</b></td><td>' + esc(MKT_TPL_NAMES[e[4]] || e[4]) + '<br><span class="s">' + esc((MKT_PAL[e[5]] || {}).name || '') + '</span></td><td><b>' + esc(e[7]) + '</b><br>' + esc(e[8]) + (it.length ? '<br><span class="s">' + it.map(esc).join(' \u00b7 ') + '</span>' : '') + '<br><span class="s">Button: ' + esc(e[10]) + '</span></td><td>' + esc(e[11]) + '</td></tr>'; });
+    h += '</table></div>';
+  });
+  return h + '</body></html>';
+}
 /* MKT-CORE-END */
 
 /* MKT-UI-START */
 var _mkt = { tab: 'create', kind: 'photo', tpl: 'hero', fmt: 'portrait', pal: 'espresso', photos: [], headline: '', subline: '', items: '', cta: 'Message us to book your date', contact: true, capType: 'menu', caption: '', tags: true,
   video: null, vTitle: '', vLogo: true, when: 'now', at: '', busy: false, key: '', posts: [], plan: [], fb: null, msg: '', msgKind: '', link: '', logoImg: null, logoSrc: '', timer: null, planBusy: false };
 var mkEl = function (id) { return document.getElementById(id); };
+_mkt.ym = new Date().getMonth() + 1;
 function mktShowTab() { var b = mkEl('tabMarketing'); if (b) b.style.display = roleAtLeast('manager') ? '' : 'none'; }
 function mktBrand() { var b = _brand || {}; return { name: b.name || 'Appetina Catering & Food Services', phone: b.phone || '', address: b.address || '', fb: String(b.facebook || '').replace(/^https?:\/\/(www\.)?/i, '').replace(/\/+$/, ''), logo: b.logoUrl || '' }; }
 function mktLoadImg(src, cors) { return new Promise(function (res) { var i = new Image(); if (cors) i.crossOrigin = 'anonymous'; i.onload = function () { res(i); }; i.onerror = function () { res(null); }; i.src = src; }); }
@@ -8041,7 +8220,7 @@ function mktPane() {
 }
 function mktOpt(list, cur, fn) { return list.map(function (x) { return '<button type="button" class="mkt-chip' + (cur === x[0] ? ' on' : '') + '" onclick="' + fn + '(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join(''); }
 function mktCreateHtml() {
-  var isP = _mkt.kind === 'photo', tpl = [['hero', 'Photo hero'], ['frame', 'Framed photo'], ['menu', 'Menu card'], ['collage', 'Collage']], pals = Object.keys(MKT_PAL).map(function (k) { return [k, MKT_PAL[k].name]; });
+  var isP = _mkt.kind === 'photo', tpl = [['hero', 'Photo hero'], ['frame', 'Framed photo'], ['menu', 'Menu card'], ['collage', 'Collage'], ['split', 'Split photo'], ['promo', 'Promo badge'], ['steps', 'Steps'], ['tips', 'Checklist'], ['quote', 'Quote card']], pals = Object.keys(MKT_PAL).map(function (k) { return [k, MKT_PAL[k].name]; });
   var types = [['menu', 'Menu highlight'], ['package', 'Package promo'], ['booking', 'Book your date'], ['holiday', 'Season greeting'], ['thanks', 'Thank you'], ['video', 'Behind the scenes']];
   return '<div class="mkt-grid"><div class="exec-section"><div class="exec-section-title">1 \u00b7 Picture or video</div>'
     + '<div class="mkt-row">' + mktOpt([['photo', '\ud83d\uddbc Photo post'], ['video', '\ud83c\udfac Video post']], _mkt.kind, 'mktKind') + '</div>'
@@ -8051,9 +8230,9 @@ function mktCreateHtml() {
       + '<span class="mkt-lbl">Photos <span id="mktPhotoNote"></span></span><div class="mkt-row"><label class="refresh-btn" style="cursor:pointer;">\ud83d\udcc1 Add photos<input id="mktPhotoIn" type="file" accept="image/*" multiple style="display:none;" onchange="mktAddPhotos(this)"/></label><span id="mktThumbs" class="mkt-row"></span></div>'
       + '<span class="mkt-lbl">Headline</span><input id="mktHead" class="entry-input" maxlength="70" placeholder="Fresh from our kitchen" oninput="mktField(\'headline\',this.value)"/>'
       + '<span class="mkt-lbl">Second line</span><input id="mktSub" class="entry-input" maxlength="110" placeholder="Perfect for weddings, birthdays and company events" oninput="mktField(\'subline\',this.value)"/>'
-      + '<span class="mkt-lbl">Menu or list lines <span style="opacity:.7;">(one per line, used by Menu card)</span></span><textarea id="mktItems" class="entry-input" rows="4" placeholder="Beef Steak Filipino&#10;Fish Fillet Mango Sauce" oninput="mktField(\'items\',this.value)"></textarea>'
+      + '<span class="mkt-lbl">List lines <span style="opacity:.7;">(one per line: used by Menu card, Steps and Checklist. In Promo badge, line 1 is the badge and line 2 its small text)</span></span><textarea id="mktItems" class="entry-input" rows="4" placeholder="Beef Steak Filipino&#10;Fish Fillet Mango Sauce" oninput="mktField(\'items\',this.value)"></textarea>'
       + '<span class="mkt-lbl">Button text</span><input id="mktCta" class="entry-input" maxlength="40" oninput="mktField(\'cta\',this.value)"/>'
-      + '<label style="display:flex;gap:0.4rem;align-items:center;font-size:0.78rem;margin-top:0.55rem;"><input type="checkbox" id="mktContact" onchange="mktField(\'contact\',this.checked)"/> Show phone and Facebook page on the picture</label>'
+      + '<label style="display:flex;gap:0.4rem;align-items:center;font-size:0.78rem;margin-top:0.55rem;"><input type="checkbox" id="mktContact" onchange="mktField(\'contact\',this.checked)"/> Show phone and booking link on the picture</label>'
     : '<span class="mkt-lbl">Video file <span style="opacity:.7;">(MP4 or MOV, up to 100 MB)</span></span><div class="mkt-row"><label class="refresh-btn" style="cursor:pointer;">\ud83c\udfac Choose video<input id="mktVideoIn" type="file" accept="video/mp4,video/quicktime,video/*" style="display:none;" onchange="mktPickVideo(this)"/></label><span id="mktVideoNote" style="font-size:0.78rem;color:var(--muted);"></span></div>'
       + '<span class="mkt-lbl">Video title <span style="opacity:.7;">(optional)</span></span><input id="mktVTitle" class="entry-input" maxlength="100" oninput="mktField(\'vTitle\',this.value)"/>'
       + '<label style="display:flex;gap:0.4rem;align-items:center;font-size:0.78rem;margin-top:0.55rem;"><input type="checkbox" id="mktVLogo" onchange="mktField(\'vLogo\',this.checked)"/> Put the logo in the corner of the video</label>'
@@ -8167,7 +8346,7 @@ function mktClearAfter() { _mkt.caption = ''; _mkt.photos.forEach(function (p) {
 
 // ── Weekly auto-plan ──
 function mktPlanHtml() {
-  return '<div class="exec-section"><div class="exec-section-title">\ud83d\uddd3 Weekly auto-plan <span style="font-size:0.66rem;color:var(--muted);font-weight:400;">\u00b7 seven branded posts made from your menu and packages</span></div>'
+  return '<div class="exec-section" id="mktYearBox">' + mktYearBoxHtml() + '</div><div class="exec-section"><div class="exec-section-title">\ud83d\uddd3 Weekly auto-plan <span style="font-size:0.66rem;color:var(--muted);font-weight:400;">\u00b7 seven branded posts made from your menu and packages</span></div>'
     + '<div style="font-size:0.8rem;color:var(--muted);margin-bottom:0.6rem;max-width:46rem;">Review each post, change the time or the words, add your own photo if you like, then schedule the ones you want. Facebook posts them for you at the chosen times. Package prices from your price list are shown publicly, so untick any post you do not want.</div>'
     + '<div class="mkt-row"><button class="refresh-btn" style="background:var(--gold);color:#1a1209;border-color:var(--gold);font-weight:600;" onclick="mktMakePlan()">\u2728 Create next 7 days</button><button id="mktPlanGo" class="refresh-btn" style="background:#1877f2;color:#fff;border-color:#1877f2;font-weight:600;display:none;" onclick="mktSchedulePlan()"></button></div>'
     + '<div id="mktPlanMsg" style="font-size:0.8rem;margin-top:0.6rem;color:var(--muted);"></div><div id="mktPlanList" style="margin-top:0.8rem;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:0.9rem;"></div></div>';
@@ -8189,14 +8368,14 @@ async function mktPlanDraw() {
     var st = d.status ? '<div style="font-size:0.74rem;margin-top:0.3rem;color:' + (/^\u2705/.test(d.status) ? '#66bb6a' : /^\u23f3/.test(d.status) ? 'var(--muted)' : '#ff8a80') + ';">' + escapeHtml(d.status) + '</div>' : '';
     return '<div style="background:var(--card);border:1px solid var(--border2);border-radius:12px;padding:0.7rem;"><label style="display:flex;gap:0.45rem;align-items:center;font-size:0.82rem;font-weight:600;margin-bottom:0.45rem;"><input type="checkbox" ' + (d.include ? 'checked' : '') + ' onchange="_mkt.plan[' + i + '].include=this.checked;mktPlanCount()"/> ' + escapeHtml(d.topic) + '</label>'
       + '<img src="' + thumbs[i] + '" alt="" style="width:100%;border-radius:8px;border:1px solid var(--border2);display:block;"/>'
-      + '<span class="mkt-lbl">Post at</span><input type="datetime-local" class="entry-input" min="' + mktMinAt() + '" max="' + mktMaxAt() + '" value="' + d.at + '" onchange="_mkt.plan[' + i + '].at=this.value"/>'
+      + (d.note ? '<div style="font-size:0.72rem;color:#ffb74d;margin-top:0.35rem;">' + escapeHtml(d.note) + '</div>' : '') + '<span class="mkt-lbl">Post at</span><input type="datetime-local" class="entry-input" min="' + mktMinAt() + '" max="' + mktMaxAt() + '" value="' + d.at + '" onchange="_mkt.plan[' + i + '].at=this.value"/>'
       + '<details style="margin-top:0.4rem;"><summary style="cursor:pointer;font-size:0.76rem;color:var(--gold);">Edit description</summary><textarea class="entry-input" rows="7" style="margin-top:0.3rem;font-size:0.78rem;" oninput="_mkt.plan[' + i + '].caption=this.value">' + escapeHtml(d.caption) + '</textarea></details>'
       + '<label class="refresh-btn" style="cursor:pointer;margin-top:0.45rem;display:inline-block;font-size:0.74rem;">\ud83d\udcf7 Use my photo<input type="file" accept="image/*" style="display:none;" onchange="mktPlanPhoto(' + i + ',this)"/></label>' + (d.photo ? ' <button class="refresh-btn" style="font-size:0.74rem;" onclick="mktPlanPhotoClear(' + i + ')">Remove photo</button>' : '') + st + '</div>';
   }).join(''); mktPlanCount();
 }
 function mktPlanCount() { var n = _mkt.plan.filter(function (d) { return d.include && !/^\u2705/.test(d.status || ''); }).length, g = mkEl('mktPlanGo'); if (g) { g.style.display = _mkt.plan.length ? '' : 'none'; g.disabled = !n || _mkt.planBusy; g.textContent = '\ud83d\uddd3 Schedule ' + n + ' post' + (n === 1 ? '' : 's') + ' on Facebook'; } }
-async function mktPlanPhoto(i, inp) { var f = inp.files && inp.files[0]; if (!f) return; var u = URL.createObjectURL(f), img = await mktLoadImg(u, false); if (!img) { showToast('That file is not a picture', 'red'); return; } _mkt.plan[i].photo = { url: u, img: img }; if (_mkt.plan[i].tpl === 'menu') _mkt.plan[i].tpl = 'frame'; await mktPlanDraw(); }
-async function mktPlanPhotoClear(i) { var d = _mkt.plan[i]; d.photo = null; d.tpl = (d.items && d.items.length) ? 'menu' : d.tpl; await mktPlanDraw(); }
+async function mktPlanPhoto(i, inp) { var f = inp.files && inp.files[0]; if (!f) return; var u = URL.createObjectURL(f), img = await mktLoadImg(u, false); if (!img) { showToast('That file is not a picture', 'red'); return; } _mkt.plan[i].photo = { url: u, img: img }; var pd = _mkt.plan[i]; if (!pd.tpl0) pd.tpl0 = pd.tpl; if (pd.tpl === 'menu') pd.tpl = 'frame'; else if (pd.tpl === 'steps' || pd.tpl === 'tips' || pd.tpl === 'quote') pd.tpl = 'split'; await mktPlanDraw(); }
+async function mktPlanPhotoClear(i) { var d = _mkt.plan[i]; d.photo = null; d.tpl = d.tpl0 || ((d.items && d.items.length) ? 'menu' : d.tpl); await mktPlanDraw(); }
 async function mktSchedulePlan() {
   if (_mkt.planBusy) return; var list = _mkt.plan.filter(function (d) { return d.include && !/^\u2705/.test(d.status || ''); }); if (!list.length) return;
   var now = Math.floor(Date.now() / 1000), bad = list.filter(function (d) { var t = mktTs(d.at); return !t || t - now < 15 * 60 || t - now > 29.5 * 86400; });
@@ -8214,6 +8393,33 @@ async function mktSchedulePlan() {
   _mkt.planBusy = false; await mktPlanDraw(); mktPlanSay((okN ? '\u2705 ' + okN + ' scheduled. ' : '') + (failN ? failN + ' need attention. ' + escapeHtml(backendHint(lastErr)) : 'Facebook will post them at the times shown. See them under Posted & scheduled.'), !!failN);
 }
 function mktPlanSay(t, err) { var m = mkEl('mktPlanMsg'); if (m) { m.innerHTML = t; m.style.color = err ? '#ff8a80' : 'var(--muted)'; } }
+
+
+// ── One-year plan screen ──
+function mktYearBoxHtml() {
+  var m = _mkt.ym, mo = MKT_MONTHS[m - 1], chips = MKT_MONTHS.map(function (x, i) { return '<button type="button" class="mkt-chip' + (m === i + 1 ? ' on' : '') + '" onclick="mktYearPick(' + (i + 1) + ')">' + x[0].slice(0, 3) + '</button>'; }).join('');
+  var rows = MKT_YEAR.filter(function (e) { return e[0] === m; }).map(function (e) { return '<div style="font-size:0.8rem;padding:0.25rem 0;border-bottom:1px solid var(--border2);"><span style="color:var(--gold);font-weight:600;">' + mo[0].slice(0, 3) + ' ' + e[1] + '</span> \u00b7 <b>' + escapeHtml(e[3]) + '</b> <span style="color:var(--muted);">\u00b7 ' + escapeHtml(MKT_TPL_NAMES[e[4]] || e[4]) + '</span></div>'; }).join('');
+  return '<div class="exec-section-title">\ud83d\udcc6 One-year marketing plan <span style="font-size:0.66rem;color:var(--muted);font-weight:400;">\u00b7 4 posts a month, 48 a year</span></div>'
+    + '<div style="font-size:0.8rem;color:var(--muted);margin-bottom:0.6rem;max-width:46rem;">Every post has a design with your logo and a ready description with the booking link. Pick a month, create its posts, review and schedule. Facebook schedules up to 30 days ahead, so come back each month.</div>'
+    + '<div class="mkt-row">' + chips + '</div><div style="margin:0.7rem 0 0.2rem;font-weight:600;">' + escapeHtml(mo[0]) + ': ' + escapeHtml(mo[1]) + '</div>' + rows
+    + '<div class="mkt-row" style="margin-top:0.7rem;"><button class="refresh-btn" style="background:var(--gold);color:#1a1209;border-color:var(--gold);font-weight:600;" onclick="mktYearMake()">\u2728 Create ' + escapeHtml(mo[0]) + ' posts</button><button class="refresh-btn" onclick="mktYearPrint()">\ud83d\udda8 Print the full-year plan</button></div>';
+}
+function mktYearPick(m) { _mkt.ym = m; var b = mkEl('mktYearBox'); if (b) b.innerHTML = mktYearBoxHtml(); }
+async function mktYearMake() {
+  if (_mkt.planBusy) return; _mkt.planBusy = true; var name = MKT_MONTHS[_mkt.ym - 1][0]; mktPlanSay('Creating ' + name + ' posts\u2026');
+  var cfg = null; try { cfg = await nbLoadCfg(); } catch (e) {}
+  _mkt.plan = mktYearPlan(cfg, mktBrand(), _mkt.ym, new Date());
+  if (!_mkt.plan.length) { _mkt.planBusy = false; await mktPlanDraw(); mktPlanSay('Every post of ' + name + ' has already passed. Pick another month.', true); return; }
+  await mktPlanDraw(); _mkt.planBusy = false; mktPlanCount();
+  var far = _mkt.plan.filter(function (d) { return !!d.note; }).length;
+  mktPlanSay('Ready: ' + _mkt.plan.length + ' ' + name + ' posts. ' + (far ? far + ' are more than 30 days away, so they are not ticked yet. ' : '') + 'Check them, then press Schedule.');
+  var l = mkEl('mktPlanList'); if (l && l.scrollIntoView) l.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+async function mktYearPrint() {
+  var cfg = null; try { cfg = await nbLoadCfg(); } catch (e) {}
+  var w = window.open('', '_blank'); if (!w) { showToast('Allow pop-ups to print the plan', 'red'); return; }
+  w.document.open(); w.document.write(mktYearHtml(cfg, mktBrand())); w.document.close(); setTimeout(function () { try { w.focus(); w.print(); } catch (e) {} }, 400);
+}
 
 // ── Posted & scheduled ──
 async function mktLoadPosts() {
